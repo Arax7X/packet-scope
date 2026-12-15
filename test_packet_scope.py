@@ -1,0 +1,47 @@
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+import packet_scope
+
+
+def ethernet_ipv4_udp_dns(name: str = "example.com") -> bytes:
+    ethernet = bytes.fromhex("00112233445566778899aabb0800")
+    ip = bytearray(20)
+    ip[0] = 0x45
+    ip[2:4] = (20 + 8 + 12).to_bytes(2, "big")
+    ip[8] = 64
+    ip[9] = 17
+    ip[12:16] = bytes([192, 168, 1, 10])
+    ip[16:20] = bytes([8, 8, 8, 8])
+    udp = struct.pack(">HHHH", 53000, 53, 20, 0)
+    dns = struct.pack(">HHHHHH", 0x1234, 0x0100, 1, 0, 0, 0)
+    labels = b"".join(bytes([len(label)]) + label.encode() for label in name.split("."))
+    dns += labels + b"\x00" + struct.pack(">HH", 1, 1)
+    return ethernet + ip + udp + dns
+
+
+class PacketScopeTests(unittest.TestCase):
+    def test_summarizes_udp_dns_packet(self):
+        frame = ethernet_ipv4_udp_dns()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "capture.pcap"
+            global_header = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+            packet_header = struct.pack("<IIII", 0, 0, len(frame), len(frame))
+            path.write_bytes(global_header + packet_header + frame)
+            report = packet_scope.summarize(path)
+            self.assertEqual(report["packets"], 1)
+            self.assertIn("DNS", report["protocols"])
+            self.assertIn("example.com", report["dns_queries"])
+
+    def test_rejects_empty_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "empty.pcap"
+            path.write_bytes(b"")
+            with self.assertRaises(ValueError):
+                packet_scope.summarize(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
