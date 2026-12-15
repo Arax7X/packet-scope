@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import socket
+import struct
+from collections import Counter
+from pathlib import Path
+
+
+def decode_dns_name(packet: bytes, offset: int) -> tuple[str, int]:
+    labels = []
+    jumped = False
+    original_offset = offset
+    seen = set()
+
+    while offset < len(packet):
+        if offset in seen:
+            break
+        seen.add(offset)
+        length = packet[offset]
+        if length == 0:
+            offset += 1
+            break
+        if length & 0xC0 == 0xC0:
+            if offset + 1 >= len(packet):
+                break
+            pointer = ((length & 0x3F) << 8) | packet[offset + 1]
+            name, _ = decode_dns_name(packet, pointer)
+            labels.append(name)
+            offset += 2
+            jumped = True
+            break
+        offset += 1
+        if offset + length > len(packet):
+            break
+        labels.append(packet[offset:offset + length].decode("ascii", "replace"))
+        offset += length
+        if jumped:
+            break
+
+    if jumped:
+        return ".".join(part for part in labels if part), offset
+    return ".".join(labels), offset
+
+
+def ipv4_address(raw: bytes) -> str:
+    return socket.inet_ntoa(raw)
+
+
+def ipv6_address(raw: bytes) -> str:
+    return socket.inet_ntop(socket.AF_INET6, raw)
+
+
+def summarize(path: Path) -> dict:
+    data = path.read_bytes()
+    if len(data) < 24:
+        raise ValueError("File is too small to be a PCAP")
+
+    magic = data[:4]
+    if magic in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4"):
+        endian = "<" if magic == b"\xd4\xc3\xb2\xa1" else ">"
+    elif magic in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
+        endian = "<" if magic == b"\x4d\x3c\xb2\xa1" else ">"
+    else:
+        raise ValueError("Unsupported capture format; classic PCAP is required")
+
+    major, minor, _, _, _, network = struct.unpack(endian + "HHiIII", data[4:24])
+    if network not in (1, 101, 228):
+        raise ValueError("Unsupported link type")
+
+    protocols = Counter()
+    endpoints = Counter()
+    dns_queries = Counter()
+    packets = 0
+    bytes_seen = 0
+    offset = 24
+
+    while offset + 16 <= len(data):
+        _, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
+        offset += 16
+        if offset + captured_len > len(data):
+            break
+        frame = data[offset:offset + captured_len]
+        offset += captured_len
+        packets += 1
+        bytes_seen += len(frame)
+
+        if network == 1:
+            if len(frame) < 14:
+                continue
+            ether_type = struct.unpack(">H", frame[12:14])[0]
+            ip_offset = 14
+            if ether_type == 0x8100:
+                if len(frame) < 18:
+                    continue
+                ether_type = struct.unpack(">H", frame[16:18])[0]
+                ip_offset = 18
+        elif network == 101:
+            ether_type = 0x0800
+            ip_offset = 0
+        else:
+            ether_type = 0x0800
+            ip_offset = 0
+
+        if ether_type == 0x0800:
+            protocols["IPv4"] += 1
+            if len(frame) < ip_offset + 20:
+                continue
+            version_ihl = frame[ip_offset]
+            ihl = (version_ihl & 0x0F) * 4
+            if ihl < 20 or len(frame) < ip_offset + ihl:
+                continue
+            protocol = frame[ip_offset + 9]
+            source = ipv4_address(frame[ip_offset + 12:ip_offset + 16])
+            destination = ipv4_address(frame[ip_offset + 16:ip_offset + 20])
+            endpoints[source] += 1
+            endpoints[destination] += 1
+
+            transport = ip_offset + ihl
+            if protocol == 6:
+                protocols["TCP"] += 1
+                if len(frame) >= transport + 4:
+                    source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
+                    if 53 in (source_port, destination_port):
+                        protocols["DNS"] += 1
+            elif protocol == 17:
+                protocols["UDP"] += 1
+                if len(frame) >= transport + 8:
+                    source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
+                    udp = frame[transport:transport + 8]
+                    udp_payload_offset = transport + 8
+                    if 53 in (source_port, destination_port) and len(frame) >= udp_payload_offset + 12:
+                        protocols["DNS"] += 1
+                        dns = frame[udp_payload_offset:]
+                        dns_header = struct.unpack(">HHHHHH", dns[:12])
+                        question_count = dns_header[2]
+                        if question_count:
+                            name, name_offset = decode_dns_name(dns, 12)
+                            if name:
+                                dns_queries[name] += 1
+            elif protocol == 1:
+                protocols["ICMP"] += 1
+
+        elif ether_type == 0x86DD:
+            protocols["IPv6"] += 1
+            if len(frame) < ip_offset + 40:
+                continue
+            source = ipv6_address(frame[ip_offset + 8:ip_offset + 24])
+            destination = ipv6_address(frame[ip_offset + 24:ip_offset + 40])
+            endpoints[source] += 1
+            endpoints[destination] += 1
+            protocol = frame[ip_offset + 6]
+            if protocol == 6:
+                protocols["TCP"] += 1
+            elif protocol == 17:
+                protocols["UDP"] += 1
+
+    return {
+        "file": str(path),
+        "pcap_version": f"{major}.{minor}",
+        "packets": packets,
+        "bytes": bytes_seen,
+        "protocols": dict(protocols.most_common()),
+        "endpoints": dict(endpoints.most_common(25)),
+        "dns_queries": dict(dns_queries.most_common(25)),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Offline classic-PCAP protocol and DNS summary.")
+    parser.add_argument("capture")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args()
+
+    try:
+        report = summarize(Path(args.capture))
+    except (OSError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    if args.as_json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"Capture: {report['file']}")
+        print(f"Packets: {report['packets']}")
+        print(f"Bytes: {report['bytes']}")
+        print("Protocols:")
+        for protocol, count in report["protocols"].items():
+            print(f"  {protocol}: {count}")
+        print("Top endpoints:")
+        for endpoint, count in report["endpoints"].items():
+            print(f"  {endpoint}: {count}")
+        print("DNS queries:")
+        for name, count in report["dns_queries"].items():
+            print(f"  {name}: {count}")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main())
