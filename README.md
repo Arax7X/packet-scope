@@ -1,7 +1,5 @@
 # PacketScope
 
-![Python CI](https://github.com/Arax7X/packet-scope/actions/workflows/check.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/Arax7X/packet-scope)
 
 PacketScope is an offline classic-PCAP summary tool for defensive traffic analysis.
 
