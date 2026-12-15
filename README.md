@@ -19,6 +19,12 @@ python3 packet_scope.py capture.pcap
 python3 packet_scope.py capture.pcap --json
 ```
 
+Try the bundled synthetic capture:
+
+```bash
+python3 packet_scope.py examples/dns.pcap
+```
+
 ## Development
 
 ```bash
