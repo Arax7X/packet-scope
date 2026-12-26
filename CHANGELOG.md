@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - A cut-off capture is reported instead of looking complete
 - IPv6 in raw IP captures is counted as IPv6
