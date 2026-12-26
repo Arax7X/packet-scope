@@ -1,32 +1,5 @@
 # PacketScope
 
+Summarises a network capture file: protocols, busiest endpoints and DNS names.
 
-PacketScope is an offline classic-PCAP summary tool for defensive traffic analysis.
-
-## Features
-
-- Ethernet, VLAN, IPv4, IPv6, TCP, UDP, ICMP, and DNS protocol counts
-- Top source/destination endpoints
-- Basic DNS query-name extraction
-- JSON and text reports
-- No packet crafting, active probing, or external dependencies
-
-## Usage
-
-```bash
-python3 packet_scope.py capture.pcap
-python3 packet_scope.py capture.pcap --json
-```
-
-Try the bundled synthetic capture:
-
-```bash
-python3 packet_scope.py examples/dns.pcap
-```
-
-## Development
-
-```bash
-python3 -m unittest test_packet_scope.py
-python3 -m py_compile packet_scope.py
-```
+**Why I built it:** To get a quick picture of a capture without sending any traffic or uploading the file.
