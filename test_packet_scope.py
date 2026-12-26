@@ -42,6 +42,17 @@ class PacketScopeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 packet_scope.summarize(path)
 
+    def test_cut_off_and_raw_ipv6_captures(self):
+        header = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 101)
+        frame = bytes([0x60]) + bytes(39)
+        record = struct.pack("<IIII", 0, 0, len(frame), len(frame)) + frame
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "capture.pcap"
+            path.write_bytes(header + record + record[:20])
+            report = packet_scope.summarize(path)
+        self.assertTrue(report["truncated"])
+        self.assertEqual(report["protocols"], {"IPv6": 1})
+
 
 if __name__ == "__main__":
     unittest.main()

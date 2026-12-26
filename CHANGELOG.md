@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A cut-off capture is reported instead of looking complete
+- IPv6 in raw IP captures is counted as IPv6
+
 ## 0.1.0
 
 - Initial classic-PCAP protocol summary

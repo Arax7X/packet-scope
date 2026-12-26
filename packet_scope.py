@@ -74,11 +74,13 @@ def summarize(path: Path) -> dict:
     packets = 0
     bytes_seen = 0
     offset = 24
+    truncated = False
 
     while offset + 16 <= len(data):
         _, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
         offset += 16
         if offset + captured_len > len(data):
+            truncated = True
             break
         frame = data[offset:offset + captured_len]
         offset += captured_len
@@ -96,7 +98,8 @@ def summarize(path: Path) -> dict:
                 ether_type = struct.unpack(">H", frame[16:18])[0]
                 ip_offset = 18
         elif network == 101:
-            ether_type = 0x0800
+            # Raw IP: the version number in the first byte says which kind.
+            ether_type = 0x86DD if frame[:1] and frame[0] >> 4 == 6 else 0x0800
             ip_offset = 0
         else:
             ether_type = 0x0800
@@ -155,7 +158,11 @@ def summarize(path: Path) -> dict:
             elif protocol == 17:
                 protocols["UDP"] += 1
 
+    # A few leftover bytes mean the last record header was cut off.
+    truncated = truncated or 0 < len(data) - offset < 16
+
     return {
+        "truncated": truncated,
         "file": str(path),
         "pcap_version": f"{major}.{minor}",
         "packets": packets,
@@ -182,6 +189,8 @@ def main() -> int:
         print(json.dumps(report, indent=2))
     else:
         print(f"Capture: {report['file']}")
+        if report["truncated"]:
+            print("Warning: the file is cut off; these numbers cover only the complete packets")
         print(f"Packets: {report['packets']}")
         print(f"Bytes: {report['bytes']}")
         print("Protocols:")
