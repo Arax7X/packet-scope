@@ -87,6 +87,16 @@ class PacketScopeTests(unittest.TestCase):
         report = self.report(ip + udp + dns, link=101)
         self.assertEqual(report["dns_queries"], {"example.com": 1})
 
+class Ports(unittest.TestCase):
+    def test_destination_port_is_counted(self):
+        frame = ethernet_ipv4_udp_dns()
+        header = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        record = struct.pack("<IIII", 0, 0, len(frame), len(frame))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "c.pcap"
+            path.write_bytes(header + record + frame)
+            self.assertEqual(packet_scope.summarize(path)["destination_ports"], {"53/udp": 1})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,6 +72,7 @@ def summarize(path: Path) -> dict:
     protocols = Counter()
     endpoints = Counter()
     dns_queries = Counter()
+    ports = Counter()
     packets = 0
     bytes_seen = 0
     offset = 24
@@ -129,12 +130,14 @@ def summarize(path: Path) -> dict:
                 protocols["TCP"] += 1
                 if len(frame) >= transport + 4:
                     source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
+                    ports[f"{destination_port}/tcp"] += 1
                     if 53 in (source_port, destination_port):
                         protocols["DNS"] += 1
             elif protocol == 17:
                 protocols["UDP"] += 1
                 if len(frame) >= transport + 8:
                     source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
+                    ports[f"{destination_port}/udp"] += 1
                     udp = frame[transport:transport + 8]
                     udp_payload_offset = transport + 8
                     if 53 in (source_port, destination_port) and len(frame) >= udp_payload_offset + 12:
@@ -184,6 +187,7 @@ def summarize(path: Path) -> dict:
         "protocols": dict(protocols.most_common()),
         "endpoints": dict(endpoints.most_common(25)),
         "dns_queries": dict(dns_queries.most_common(25)),
+        "destination_ports": dict(ports.most_common(25)),
     }
 
 
@@ -213,6 +217,9 @@ def main() -> int:
         print("Top endpoints:")
         for endpoint, count in report["endpoints"].items():
             print(f"  {endpoint}: {count}")
+        print("Destination ports (IPv4):")
+        for port, count in report["destination_ports"].items():
+            print(f"  {port}: {count}")
         print("DNS queries:")
         for name, count in report["dns_queries"].items():
             print(f"  {name}: {count}")
