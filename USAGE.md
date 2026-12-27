@@ -29,3 +29,7 @@ python3 packet_scope.py examples/dns.pcap
 python3 -m unittest test_packet_scope.py
 python3 -m py_compile packet_scope.py
 ```
+
+## Ports and duration
+
+The report lists IPv4 destination ports and the number of seconds between the first and last packet.
