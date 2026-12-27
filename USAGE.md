@@ -33,3 +33,7 @@ python3 -m py_compile packet_scope.py
 ## Ports and duration
 
 The report lists IPv4 destination ports and the number of seconds between the first and last packet.
+
+## Shorter lists
+
+`--top 5` shows five endpoints, ports and DNS names instead of 25.
