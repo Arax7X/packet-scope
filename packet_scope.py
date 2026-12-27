@@ -162,6 +162,15 @@ def summarize(path: Path) -> dict:
                 protocols["TCP"] += 1
             elif protocol == 17:
                 protocols["UDP"] += 1
+                udp = ip_offset + 40
+                if len(frame) >= udp + 20 and 53 in struct.unpack(">HH", frame[udp:udp + 4]):
+                    protocols["DNS"] += 1
+                    dns = frame[udp + 8:]
+                    flags, questions = struct.unpack(">HH", dns[2:6])
+                    if questions and not flags & 0x8000:
+                        name, _ = decode_dns_name(dns, 12)
+                        if name:
+                            dns_queries[name] += 1
 
     # A few leftover bytes mean the last record header was cut off.
     truncated = truncated or 0 < len(data) - offset < 16

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- DNS queries over IPv6 are counted
 - Later IPv4 fragments are no longer read as if they had ports
 - A DNS answer is no longer counted as a second query
 - A DNS name that points at itself no longer crashes the summary

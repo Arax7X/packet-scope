@@ -80,6 +80,13 @@ class PacketScopeTests(unittest.TestCase):
         self.assertNotIn("DNS", report["protocols"])
         self.assertEqual(report["dns_queries"], {})
 
+    def test_dns_over_ipv6(self):
+        dns = ethernet_ipv4_udp_dns()[42:]
+        ip = bytes([0x60, 0, 0, 0]) + (8 + len(dns)).to_bytes(2, "big") + bytes([17, 64]) + bytes(32)
+        udp = struct.pack(">HHHH", 53000, 53, 8 + len(dns), 0)
+        report = self.report(ip + udp + dns, link=101)
+        self.assertEqual(report["dns_queries"], {"example.com": 1})
+
 
 if __name__ == "__main__":
     unittest.main()
