@@ -73,6 +73,13 @@ class PacketScopeTests(unittest.TestCase):
         report = self.report(ethernet_ipv4_udp_dns(), bytes(answer))
         self.assertEqual(report["dns_queries"], {"example.com": 1})
 
+    def test_later_fragment_has_no_ports(self):
+        frame = bytearray(ethernet_ipv4_udp_dns())
+        frame[20:22] = (100).to_bytes(2, "big")
+        report = self.report(bytes(frame))
+        self.assertNotIn("DNS", report["protocols"])
+        self.assertEqual(report["dns_queries"], {})
+
 
 if __name__ == "__main__":
     unittest.main()

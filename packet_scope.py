@@ -121,6 +121,10 @@ def summarize(path: Path) -> dict:
             endpoints[destination] += 1
 
             transport = ip_offset + ihl
+            # Later fragments carry data where the ports would be.
+            if struct.unpack(">H", frame[ip_offset + 6:ip_offset + 8])[0] & 0x1FFF:
+                protocols["IPv4 fragment"] += 1
+                continue
             if protocol == 6:
                 protocols["TCP"] += 1
                 if len(frame) >= transport + 4:
