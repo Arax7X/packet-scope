@@ -97,6 +97,17 @@ class Ports(unittest.TestCase):
             path.write_bytes(header + record + frame)
             self.assertEqual(packet_scope.summarize(path)["destination_ports"], {"53/udp": 1})
 
+class Duration(unittest.TestCase):
+    def test_seconds_between_first_and_last(self):
+        frame = ethernet_ipv4_udp_dns()
+        data = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        for second in (100, 160):
+            data += struct.pack("<IIII", second, 0, len(frame), len(frame)) + frame
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "c.pcap"
+            path.write_bytes(data)
+            self.assertEqual(packet_scope.summarize(path)["duration_seconds"], 60)
+
 
 if __name__ == "__main__":
     unittest.main()

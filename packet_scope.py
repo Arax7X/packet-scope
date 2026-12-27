@@ -77,9 +77,10 @@ def summarize(path: Path) -> dict:
     bytes_seen = 0
     offset = 24
     truncated = False
+    first_second = last_second = None
 
     while offset + 16 <= len(data):
-        _, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
+        seconds, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
         offset += 16
         if offset + captured_len > len(data):
             truncated = True
@@ -87,6 +88,8 @@ def summarize(path: Path) -> dict:
         frame = data[offset:offset + captured_len]
         offset += captured_len
         packets += 1
+        first_second = seconds if first_second is None else min(first_second, seconds)
+        last_second = seconds if last_second is None else max(last_second, seconds)
         bytes_seen += len(frame)
 
         if network == 1:
@@ -183,6 +186,7 @@ def summarize(path: Path) -> dict:
         "file": str(path),
         "pcap_version": f"{major}.{minor}",
         "packets": packets,
+        "duration_seconds": 0 if first_second is None else last_second - first_second,
         "bytes": bytes_seen,
         "protocols": dict(protocols.most_common()),
         "endpoints": dict(endpoints.most_common(25)),
@@ -211,6 +215,7 @@ def main() -> int:
             print("Warning: the file is cut off; these numbers cover only the complete packets")
         print(f"Packets: {report['packets']}")
         print(f"Bytes: {report['bytes']}")
+        print(f"Duration: {report['duration_seconds']} s")
         print("Protocols:")
         for protocol, count in report["protocols"].items():
             print(f"  {protocol}: {count}")
