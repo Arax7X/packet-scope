@@ -53,6 +53,20 @@ class PacketScopeTests(unittest.TestCase):
         self.assertTrue(report["truncated"])
         self.assertEqual(report["protocols"], {"IPv6": 1})
 
+    def report(self, *frames, link=1):
+        data = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link)
+        for frame in frames:
+            data += struct.pack("<IIII", 0, 0, len(frame), len(frame)) + frame
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "capture.pcap"
+            path.write_bytes(data)
+            return packet_scope.summarize(path)
+
+    def test_dns_name_pointing_at_itself(self):
+        frame = bytearray(ethernet_ipv4_udp_dns())
+        frame[54:56] = bytes([0xC0, 12])
+        self.assertEqual(self.report(bytes(frame))["packets"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

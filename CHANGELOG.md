@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A DNS name that points at itself no longer crashes the summary
+
 ## 0.1.1
 
 - A cut-off capture is reported instead of looking complete

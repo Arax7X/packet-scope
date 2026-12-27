@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 
-def decode_dns_name(packet: bytes, offset: int) -> tuple[str, int]:
+def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, int]:
     labels = []
     jumped = False
     original_offset = offset
@@ -25,7 +25,8 @@ def decode_dns_name(packet: bytes, offset: int) -> tuple[str, int]:
             if offset + 1 >= len(packet):
                 break
             pointer = ((length & 0x3F) << 8) | packet[offset + 1]
-            name, _ = decode_dns_name(packet, pointer)
+            # A hostile packet can point a name at itself.
+            name = decode_dns_name(packet, pointer, depth + 1)[0] if depth < 16 else ""
             labels.append(name)
             offset += 2
             jumped = True
