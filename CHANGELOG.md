@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--top N` sets the number of rows per list.
 - DNS queries over IPv6 are counted
 - Later IPv4 fragments are no longer read as if they had ports
 - A DNS answer is no longer counted as a second query

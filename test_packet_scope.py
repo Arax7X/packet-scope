@@ -108,6 +108,16 @@ class Duration(unittest.TestCase):
             path.write_bytes(data)
             self.assertEqual(packet_scope.summarize(path)["duration_seconds"], 60)
 
+class Top(unittest.TestCase):
+    def test_lists_are_limited(self):
+        frame = ethernet_ipv4_udp_dns()
+        data = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        data += struct.pack("<IIII", 0, 0, len(frame), len(frame)) + frame
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "c.pcap"
+            path.write_bytes(data)
+            self.assertEqual(len(packet_scope.summarize(path, 1)["endpoints"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -52,7 +52,7 @@ def ipv6_address(raw: bytes) -> str:
     return socket.inet_ntop(socket.AF_INET6, raw)
 
 
-def summarize(path: Path) -> dict:
+def summarize(path: Path, top: int = 25) -> dict:
     data = path.read_bytes()
     if len(data) < 24:
         raise ValueError("File is too small to be a PCAP")
@@ -189,9 +189,9 @@ def summarize(path: Path) -> dict:
         "duration_seconds": 0 if first_second is None else last_second - first_second,
         "bytes": bytes_seen,
         "protocols": dict(protocols.most_common()),
-        "endpoints": dict(endpoints.most_common(25)),
-        "dns_queries": dict(dns_queries.most_common(25)),
-        "destination_ports": dict(ports.most_common(25)),
+        "endpoints": dict(endpoints.most_common(top)),
+        "dns_queries": dict(dns_queries.most_common(top)),
+        "destination_ports": dict(ports.most_common(top)),
     }
 
 
@@ -199,10 +199,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Offline classic-PCAP protocol and DNS summary.")
     parser.add_argument("capture")
     parser.add_argument("--json", action="store_true", dest="as_json")
+    parser.add_argument("--top", type=int, default=25, help="rows per list (default 25)")
     args = parser.parse_args()
+    if args.top < 1:
+        parser.error("--top must be at least 1")
 
     try:
-        report = summarize(Path(args.capture))
+        report = summarize(Path(args.capture), args.top)
     except (OSError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
