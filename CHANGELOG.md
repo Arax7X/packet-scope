@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A DNS answer is no longer counted as a second query
 - A DNS name that points at itself no longer crashes the summary
 
 ## 0.1.1

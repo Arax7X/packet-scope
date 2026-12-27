@@ -138,7 +138,7 @@ def summarize(path: Path) -> dict:
                         dns = frame[udp_payload_offset:]
                         dns_header = struct.unpack(">HHHHHH", dns[:12])
                         question_count = dns_header[2]
-                        if question_count:
+                        if question_count and not dns_header[1] & 0x8000:
                             name, name_offset = decode_dns_name(dns, 12)
                             if name:
                                 dns_queries[name] += 1

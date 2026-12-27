@@ -67,6 +67,12 @@ class PacketScopeTests(unittest.TestCase):
         frame[54:56] = bytes([0xC0, 12])
         self.assertEqual(self.report(bytes(frame))["packets"], 1)
 
+    def test_answers_are_not_counted_as_queries(self):
+        answer = bytearray(ethernet_ipv4_udp_dns())
+        answer[44] |= 0x80
+        report = self.report(ethernet_ipv4_udp_dns(), bytes(answer))
+        self.assertEqual(report["dns_queries"], {"example.com": 1})
+
 
 if __name__ == "__main__":
     unittest.main()
