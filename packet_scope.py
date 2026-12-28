@@ -34,7 +34,10 @@ def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, in
         offset += 1
         if offset + length > len(packet):
             break
-        labels.append(packet[offset:offset + length].decode("ascii", "replace"))
+        # Whoever sent the packet chose these bytes; show control characters as
+        # \x1b so they cannot act on the terminal.
+        label = packet[offset:offset + length].decode("ascii", "replace")
+        labels.append("".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in label))
         offset += length
         if jumped:
             break

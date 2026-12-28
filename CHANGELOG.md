@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Control characters in DNS names are escaped, so a capture cannot send commands to the terminal.
 - Reads "Linux cooked" captures, such as those from `tcpdump -i any`.
 - `--top N` sets the number of rows per list.
 - DNS queries over IPv6 are counted

@@ -135,5 +135,11 @@ class LinuxCooked(unittest.TestCase):
             self.assertIn("192.168.1.10", report["endpoints"], link)
 
 
+class HostileName(unittest.TestCase):
+    def test_control_characters_are_escaped(self):
+        name, _ = packet_scope.decode_dns_name(b"\x05a\x1b[2J\x00", 0)
+        self.assertEqual(name, "a\\x1b[2J")
+
+
 if __name__ == "__main__":
     unittest.main()
