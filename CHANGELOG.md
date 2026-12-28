@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reads "Linux cooked" captures, such as those from `tcpdump -i any`.
 - `--top N` sets the number of rows per list.
 - DNS queries over IPv6 are counted
 - Later IPv4 fragments are no longer read as if they had ports

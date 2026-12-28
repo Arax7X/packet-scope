@@ -66,7 +66,7 @@ def summarize(path: Path, top: int = 25) -> dict:
         raise ValueError("Unsupported capture format; classic PCAP is required")
 
     major, minor, _, _, _, network = struct.unpack(endian + "HHiIII", data[4:24])
-    if network not in (1, 101, 228):
+    if network not in (1, 101, 113, 228, 276):
         raise ValueError("Unsupported link type")
 
     protocols = Counter()
@@ -102,6 +102,12 @@ def summarize(path: Path, top: int = 25) -> dict:
                     continue
                 ether_type = struct.unpack(">H", frame[16:18])[0]
                 ip_offset = 18
+        elif network in (113, 276):
+            # "Linux cooked" captures, what tcpdump -i any writes (v1 and v2).
+            ip_offset, type_at = (16, 14) if network == 113 else (20, 0)
+            if len(frame) < ip_offset:
+                continue
+            ether_type = struct.unpack(">H", frame[type_at:type_at + 2])[0]
         elif network == 101:
             # Raw IP: the version number in the first byte says which kind.
             ether_type = 0x86DD if frame[:1] and frame[0] >> 4 == 6 else 0x0800

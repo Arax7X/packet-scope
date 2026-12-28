@@ -119,5 +119,21 @@ class Top(unittest.TestCase):
             self.assertEqual(len(packet_scope.summarize(path, 1)["endpoints"]), 1)
 
 
+class LinuxCooked(unittest.TestCase):
+    def test_captures_from_tcpdump_on_any_interface(self):
+        payload = ethernet_ipv4_udp_dns()[14:]
+        headers = {113: bytes(14) + b"\x08\x00", 276: b"\x08\x00" + bytes(18)}
+        for link, cooked in headers.items():
+            frame = cooked + payload
+            data = (struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link)
+                    + struct.pack("<IIII", 0, 0, len(frame), len(frame)) + frame)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "any.pcap"
+                path.write_bytes(data)
+                report = packet_scope.summarize(path)
+            self.assertIn("example.com", report["dns_queries"], link)
+            self.assertIn("192.168.1.10", report["endpoints"], link)
+
+
 if __name__ == "__main__":
     unittest.main()
