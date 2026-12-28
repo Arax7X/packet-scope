@@ -98,22 +98,91 @@ def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -
         protocols["ICMPv6"] += 1
 
 
+LINK_TYPES = (1, 101, 113, 228, 276)
+
+
+def classic_records(data: bytes):
+    """(link type, seconds, frame) for each packet; returns True if the file is cut off."""
+    magic = data[:4]
+    if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
+        endian = "<"
+    else:
+        endian = ">"
+    network = struct.unpack(endian + "I", data[20:24])[0]
+    if network not in LINK_TYPES:
+        raise ValueError("Unsupported link type")
+    offset = 24
+    while offset + 16 <= len(data):
+        seconds, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
+        offset += 16
+        if offset + captured_len > len(data):
+            return True
+        yield network, seconds, data[offset:offset + captured_len]
+        offset += captured_len
+    # A few leftover bytes mean the last record header was cut off.
+    return 0 < len(data) - offset < 16
+
+
+def pcapng_records(data: bytes):
+    """The same for pcapng, the format Wireshark saves by default."""
+    offset, endian, interfaces = 0, "<", []
+    while offset + 12 <= len(data):
+        if data[offset:offset + 4] == b"\x0a\x0d\x0d\x0a":
+            # A section starts: its byte order applies until the next one.
+            endian = "<" if data[offset + 8:offset + 12] == b"\x4d\x3c\x2b\x1a" else ">"
+            interfaces = []
+        kind, length = struct.unpack(endian + "II", data[offset:offset + 8])
+        if length < 12 or length % 4 or offset + length > len(data):
+            return True
+        body = data[offset + 8:offset + length - 4]
+        offset += length
+        if kind == 1 and len(body) >= 8:
+            interfaces.append((struct.unpack(endian + "H", body[:2])[0],
+                               ticks_per_second(body[8:], endian)))
+        elif kind == 6 and len(body) >= 20:
+            number, high, low, captured_len = struct.unpack(endian + "IIII", body[:16])
+            if number >= len(interfaces) or 20 + captured_len > len(body):
+                return True
+            network, ticks = interfaces[number]
+            if network not in LINK_TYPES:
+                raise ValueError("Unsupported link type")
+            yield network, ((high << 32) | low) // ticks, body[20:20 + captured_len]
+        elif kind == 3 and interfaces and len(body) >= 4:
+            network = interfaces[0][0]
+            if network not in LINK_TYPES:
+                raise ValueError("Unsupported link type")
+            original_len = struct.unpack(endian + "I", body[:4])[0]
+            yield network, None, body[4:4 + original_len]
+    return offset < len(data)
+
+
+def ticks_per_second(options: bytes, endian: str) -> int:
+    offset = 0
+    while offset + 4 <= len(options):
+        code, length = struct.unpack(endian + "HH", options[offset:offset + 4])
+        if code == 0:
+            break
+        if code == 9 and length == 1 and offset + 4 < len(options):
+            value = options[offset + 4]
+            return 2 ** (value & 0x7F) if value & 0x80 else 10 ** value
+        offset += 4 + length + (-length % 4)
+    return 10 ** 6
+
+
 def summarize(path: Path, top: int = 25) -> dict:
     data = path.read_bytes()
     if len(data) < 24:
         raise ValueError("File is too small to be a PCAP")
 
     magic = data[:4]
-    if magic in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4"):
-        endian = "<" if magic == b"\xd4\xc3\xb2\xa1" else ">"
-    elif magic in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
-        endian = "<" if magic == b"\x4d\x3c\xb2\xa1" else ">"
+    if magic == b"\x0a\x0d\x0d\x0a":
+        records, version = pcapng_records(data), "pcapng"
+    elif magic in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
+        endian = "<" if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
+        records = classic_records(data)
+        version = "%d.%d" % struct.unpack(endian + "HH", data[4:8])
     else:
-        raise ValueError("Unsupported capture format; classic PCAP is required")
-
-    major, minor, _, _, _, network = struct.unpack(endian + "HHiIII", data[4:24])
-    if network not in (1, 101, 113, 228, 276):
-        raise ValueError("Unsupported link type")
+        raise ValueError("Unsupported capture format; a PCAP or pcapng file is required")
 
     protocols = Counter()
     endpoints = Counter()
@@ -121,21 +190,18 @@ def summarize(path: Path, top: int = 25) -> dict:
     ports = Counter()
     packets = 0
     bytes_seen = 0
-    offset = 24
     truncated = False
     first_second = last_second = None
 
-    while offset + 16 <= len(data):
-        seconds, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
-        offset += 16
-        if offset + captured_len > len(data):
-            truncated = True
-            break
-        frame = data[offset:offset + captured_len]
-        offset += captured_len
+    def walk():
+        nonlocal truncated
+        truncated = yield from records
+
+    for network, seconds, frame in walk():
         packets += 1
-        first_second = seconds if first_second is None else min(first_second, seconds)
-        last_second = seconds if last_second is None else max(last_second, seconds)
+        if seconds is not None:
+            first_second = seconds if first_second is None else min(first_second, seconds)
+            last_second = seconds if last_second is None else max(last_second, seconds)
         bytes_seen += len(frame)
 
         if network == 1:
@@ -197,13 +263,10 @@ def summarize(path: Path, top: int = 25) -> dict:
                 continue
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
 
-    # A few leftover bytes mean the last record header was cut off.
-    truncated = truncated or 0 < len(data) - offset < 16
-
     return {
         "truncated": truncated,
         "file": str(path),
-        "pcap_version": f"{major}.{minor}",
+        "pcap_version": version,
         "packets": packets,
         "duration_seconds": 0 if first_second is None else last_second - first_second,
         "bytes": bytes_seen,
@@ -215,7 +278,7 @@ def summarize(path: Path, top: int = 25) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Offline classic-PCAP protocol and DNS summary.")
+    parser = argparse.ArgumentParser(description="Offline PCAP and pcapng protocol and DNS summary.")
     parser.add_argument("capture")
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--top", type=int, default=25, help="rows per list (default 25)")

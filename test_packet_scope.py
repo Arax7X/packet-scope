@@ -175,5 +175,38 @@ class Ipv6Transport(unittest.TestCase):
         self.assertEqual(capture(ipv6(0, hop_by_hop + udp))["destination_ports"], {"123/udp": 1})
 
 
+def pcapng(*frames):
+    import struct
+    def block(kind, body):
+        body += bytes(-len(body) % 4)
+        return struct.pack("<II", kind, len(body) + 12) + body + struct.pack("<I", len(body) + 12)
+    data = block(0x0A0D0D0A, struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1))
+    data += block(1, struct.pack("<HHI", 101, 0, 0))
+    for second, frame in enumerate(frames):
+        ticks = (100 + second * 5) * 10**6
+        data += block(6, struct.pack("<IIIII", 0, ticks >> 32, ticks & 0xFFFFFFFF, len(frame), len(frame)) + frame)
+    return data
+
+
+class Pcapng(unittest.TestCase):
+    def summary(self, data):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "c.pcapng"
+            path.write_bytes(data)
+            return packet_scope.summarize(path)
+
+    def test_packets_and_duration(self):
+        frame = bytes([0x45]) + bytes(8) + bytes([1]) + bytes(10)
+        report = self.summary(pcapng(frame, frame))
+        self.assertEqual((report["packets"], report["duration_seconds"], report["truncated"]), (2, 5, False))
+        self.assertEqual(report["protocols"]["ICMP"], 2)
+
+    def test_cut_off_file_is_reported(self):
+        report = self.summary(pcapng(bytes(20), bytes(20))[:-6])
+        self.assertEqual((report["packets"], report["truncated"]), (1, True))
+
+
 if __name__ == "__main__":
     unittest.main()

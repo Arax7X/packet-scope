@@ -1,6 +1,6 @@
 # PacketScope
 
-PacketScope is an offline classic-PCAP summary tool for defensive traffic analysis.
+PacketScope is an offline PCAP and pcapng summary tool for defensive traffic analysis.
 
 ## Features
 
