@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- IPv6 traffic now shows destination ports, DNS over TCP and ICMPv6, including behind extension headers.
 - Control characters in DNS names are escaped, so a capture cannot send commands to the terminal.
 - Reads "Linux cooked" captures, such as those from `tcpdump -i any`.
 - `--top N` sets the number of rows per list.

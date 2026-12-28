@@ -55,6 +55,49 @@ def ipv6_address(raw: bytes) -> str:
     return socket.inet_ntop(socket.AF_INET6, raw)
 
 
+def ipv6_payload(frame: bytes, ip_offset: int) -> tuple[int, int, bool]:
+    """Step over extension headers: protocol, where it starts, and whether it is a later fragment."""
+    protocol, offset = frame[ip_offset + 6], ip_offset + 40
+    while protocol in (0, 43, 44, 51, 60) and len(frame) >= offset + 8:
+        if protocol == 44:
+            if struct.unpack(">H", frame[offset + 2:offset + 4])[0] & 0xFFF8:
+                return frame[offset], offset + 8, True
+            size = 8
+        elif protocol == 51:
+            size = (frame[offset + 1] + 2) * 4
+        else:
+            size = (frame[offset + 1] + 1) * 8
+        protocol, offset = frame[offset], offset + size
+    return protocol, offset, False
+
+
+def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -> None:
+    """TCP, UDP, ICMP and DNS counts, the same for IPv4 and IPv6."""
+    if protocol in (6, 17):
+        name = "TCP" if protocol == 6 else "UDP"
+        protocols[name] += 1
+        if len(frame) < transport + (4 if protocol == 6 else 8):
+            return
+        source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
+        ports[f"{destination_port}/{name.lower()}"] += 1
+        if 53 not in (source_port, destination_port):
+            return
+        if protocol == 6:
+            protocols["DNS"] += 1
+        elif len(frame) >= transport + 20:
+            protocols["DNS"] += 1
+            dns = frame[transport + 8:]
+            flags, questions = struct.unpack(">HH", dns[2:6])
+            if questions and not flags & 0x8000:
+                query, _ = decode_dns_name(dns, 12)
+                if query:
+                    dns_queries[query] += 1
+    elif protocol == 1:
+        protocols["ICMP"] += 1
+    elif protocol == 58:
+        protocols["ICMPv6"] += 1
+
+
 def summarize(path: Path, top: int = 25) -> dict:
     data = path.read_bytes()
     if len(data) < 24:
@@ -138,31 +181,7 @@ def summarize(path: Path, top: int = 25) -> dict:
             if struct.unpack(">H", frame[ip_offset + 6:ip_offset + 8])[0] & 0x1FFF:
                 protocols["IPv4 fragment"] += 1
                 continue
-            if protocol == 6:
-                protocols["TCP"] += 1
-                if len(frame) >= transport + 4:
-                    source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
-                    ports[f"{destination_port}/tcp"] += 1
-                    if 53 in (source_port, destination_port):
-                        protocols["DNS"] += 1
-            elif protocol == 17:
-                protocols["UDP"] += 1
-                if len(frame) >= transport + 8:
-                    source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
-                    ports[f"{destination_port}/udp"] += 1
-                    udp = frame[transport:transport + 8]
-                    udp_payload_offset = transport + 8
-                    if 53 in (source_port, destination_port) and len(frame) >= udp_payload_offset + 12:
-                        protocols["DNS"] += 1
-                        dns = frame[udp_payload_offset:]
-                        dns_header = struct.unpack(">HHHHHH", dns[:12])
-                        question_count = dns_header[2]
-                        if question_count and not dns_header[1] & 0x8000:
-                            name, name_offset = decode_dns_name(dns, 12)
-                            if name:
-                                dns_queries[name] += 1
-            elif protocol == 1:
-                protocols["ICMP"] += 1
+            count_transport(frame, protocol, transport, protocols, ports, dns_queries)
 
         elif ether_type == 0x86DD:
             protocols["IPv6"] += 1
@@ -172,20 +191,11 @@ def summarize(path: Path, top: int = 25) -> dict:
             destination = ipv6_address(frame[ip_offset + 24:ip_offset + 40])
             endpoints[source] += 1
             endpoints[destination] += 1
-            protocol = frame[ip_offset + 6]
-            if protocol == 6:
-                protocols["TCP"] += 1
-            elif protocol == 17:
-                protocols["UDP"] += 1
-                udp = ip_offset + 40
-                if len(frame) >= udp + 20 and 53 in struct.unpack(">HH", frame[udp:udp + 4]):
-                    protocols["DNS"] += 1
-                    dns = frame[udp + 8:]
-                    flags, questions = struct.unpack(">HH", dns[2:6])
-                    if questions and not flags & 0x8000:
-                        name, _ = decode_dns_name(dns, 12)
-                        if name:
-                            dns_queries[name] += 1
+            protocol, transport, later_fragment = ipv6_payload(frame, ip_offset)
+            if later_fragment:
+                protocols["IPv6 fragment"] += 1
+                continue
+            count_transport(frame, protocol, transport, protocols, ports, dns_queries)
 
     # A few leftover bytes mean the last record header was cut off.
     truncated = truncated or 0 < len(data) - offset < 16
@@ -234,7 +244,7 @@ def main() -> int:
         print("Top endpoints:")
         for endpoint, count in report["endpoints"].items():
             print(f"  {endpoint}: {count}")
-        print("Destination ports (IPv4):")
+        print("Destination ports:")
         for port, count in report["destination_ports"].items():
             print(f"  {port}: {count}")
         print("DNS queries:")

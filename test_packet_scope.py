@@ -141,5 +141,39 @@ class HostileName(unittest.TestCase):
         self.assertEqual(name, "a\\x1b[2J")
 
 
+def capture(*frames, network=101):
+    """A classic capture holding the given raw frames."""
+    import struct, tempfile
+    from pathlib import Path
+    data = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, network)
+    for frame in frames:
+        data += struct.pack("<IIII", 1, 0, len(frame), len(frame)) + frame
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "c.pcap"
+        path.write_bytes(data)
+        return packet_scope.summarize(path)
+
+
+def ipv6(next_header, payload):
+    import struct
+    return struct.pack(">IHBB", 6 << 28, len(payload), next_header, 64) + bytes(15) + b"\x01" + bytes(15) + b"\x02" + payload
+
+
+class Ipv6Transport(unittest.TestCase):
+    def test_ports_and_icmpv6(self):
+        import struct
+        tcp = struct.pack(">HH", 50000, 443) + bytes(16)
+        ping = bytes([128, 0, 0, 0, 0, 0, 0, 0])
+        report = capture(ipv6(6, tcp), ipv6(58, ping))
+        self.assertEqual(report["destination_ports"], {"443/tcp": 1})
+        self.assertEqual(report["protocols"]["ICMPv6"], 1)
+
+    def test_extension_header_is_stepped_over(self):
+        import struct
+        udp = struct.pack(">HHHH", 50000, 123, 8, 0)
+        hop_by_hop = bytes([17, 0, 0, 0, 0, 0, 0, 0])
+        self.assertEqual(capture(ipv6(0, hop_by_hop + udp))["destination_ports"], {"123/udp": 1})
+
+
 if __name__ == "__main__":
     unittest.main()
