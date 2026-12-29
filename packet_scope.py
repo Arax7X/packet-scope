@@ -102,7 +102,7 @@ LINK_TYPES = (1, 101, 113, 228, 276)
 
 
 def classic_records(data: bytes):
-    """(link type, seconds, frame) for each packet; returns True if the file is cut off."""
+    """(link type, seconds, frame, length on the wire) for each packet; returns True if the file is cut off."""
     magic = data[:4]
     if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
         endian = "<"
@@ -113,11 +113,11 @@ def classic_records(data: bytes):
         raise ValueError("Unsupported link type")
     offset = 24
     while offset + 16 <= len(data):
-        seconds, _, captured_len, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
+        seconds, _, captured_len, length = struct.unpack(endian + "IIII", data[offset:offset + 16])
         offset += 16
         if offset + captured_len > len(data):
             return True
-        yield network, seconds, data[offset:offset + captured_len]
+        yield network, seconds, data[offset:offset + captured_len], length
         offset += captured_len
     # A few leftover bytes mean the last record header was cut off.
     return 0 < len(data) - offset < 16
@@ -146,13 +146,14 @@ def pcapng_records(data: bytes):
             network, ticks = interfaces[number]
             if network not in LINK_TYPES:
                 raise ValueError("Unsupported link type")
-            yield network, ((high << 32) | low) // ticks, body[20:20 + captured_len]
+            length = struct.unpack(endian + "I", body[16:20])[0]
+            yield network, ((high << 32) | low) // ticks, body[20:20 + captured_len], length
         elif kind == 3 and interfaces and len(body) >= 4:
             network = interfaces[0][0]
             if network not in LINK_TYPES:
                 raise ValueError("Unsupported link type")
             original_len = struct.unpack(endian + "I", body[:4])[0]
-            yield network, None, body[4:4 + original_len]
+            yield network, None, body[4:4 + original_len], original_len
     return offset < len(data)
 
 
@@ -197,12 +198,13 @@ def summarize(path: Path, top: int = 25) -> dict:
         nonlocal truncated
         truncated = yield from records
 
-    for network, seconds, frame in walk():
+    for network, seconds, frame, length in walk():
         packets += 1
         if seconds is not None:
             first_second = seconds if first_second is None else min(first_second, seconds)
             last_second = seconds if last_second is None else max(last_second, seconds)
-        bytes_seen += len(frame)
+        # A capture made with a snap length keeps only the start of each packet.
+        bytes_seen += max(length, len(frame))
 
         if network == 1:
             if len(frame) < 14:

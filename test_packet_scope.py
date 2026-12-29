@@ -207,6 +207,18 @@ class Pcapng(unittest.TestCase):
         report = self.summary(pcapng(bytes(20), bytes(20))[:-6])
         self.assertEqual((report["packets"], report["truncated"]), (1, True))
 
+def classic(*frames, link=1, extra=0):
+    data = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link)
+    for frame in frames:
+        data += struct.pack("<IIII", 0, 0, len(frame), len(frame) + extra) + frame
+    return data
+
+
+class ShortenedPackets(unittest.TestCase):
+    summary = Pcapng.summary
+
+    def test_bytes_count_the_length_on_the_wire(self):
+        self.assertEqual(self.summary(classic(bytes(60), extra=1440))["bytes"], 1500)
 
 if __name__ == "__main__":
     unittest.main()

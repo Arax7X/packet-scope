@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Byte totals use the original packet length, so captures made with a snap length (`tcpdump -s`) are no longer undercounted.
 - Reads pcapng files, the format Wireshark saves by default.
 - IPv6 traffic now shows destination ports, DNS over TCP and ICMPv6, including behind extension headers.
 - Control characters in DNS names are escaped, so a capture cannot send commands to the terminal.
