@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lists possible port scans: one host opening TCP connections to 15 or more ports of another.
 - Names asked for over DNS on TCP are listed, not only counted.
 - Reads loopback captures from macOS and BSD (`tcpdump -i lo0`).
 - ARP packets are counted instead of being left out of the protocol list.

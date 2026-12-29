@@ -83,6 +83,16 @@ def count_query(dns: bytes, dns_queries) -> None:
             dns_queries[query] += 1
 
 
+# Connection attempts to this many ports of one host look like a scan.
+SCAN_PORTS = 15
+
+
+def note_attempt(frame, protocol, transport, pair, attempts) -> None:
+    """Remember the port of a TCP SYN without ACK, which opens a connection."""
+    if protocol == 6 and len(frame) >= transport + 14 and frame[transport + 13] & 0x12 == 0x02:
+        attempts.setdefault(pair, set()).add(struct.unpack(">H", frame[transport + 2:transport + 4])[0])
+
+
 def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -> None:
     """TCP, UDP, ICMP and DNS counts, the same for IPv4 and IPv6."""
     if protocol in (6, 17):
@@ -202,6 +212,7 @@ def summarize(path: Path, top: int = 25) -> dict:
     endpoints = Counter()
     dns_queries = Counter()
     ports = Counter()
+    attempts = {}
     packets = 0
     bytes_seen = 0
     truncated = False
@@ -269,6 +280,7 @@ def summarize(path: Path, top: int = 25) -> dict:
                 protocols["IPv4 fragment"] += 1
                 continue
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
+            note_attempt(frame, protocol, transport, f"{source} -> {destination}", attempts)
 
         elif ether_type == 0x0806:
             protocols["ARP"] += 1
@@ -286,6 +298,9 @@ def summarize(path: Path, top: int = 25) -> dict:
                 protocols["IPv6 fragment"] += 1
                 continue
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
+            note_attempt(frame, protocol, transport, f"{source} -> {destination}", attempts)
+
+    scans = Counter({pair: len(found) for pair, found in attempts.items() if len(found) >= SCAN_PORTS})
 
     return {
         "truncated": truncated,
@@ -298,6 +313,7 @@ def summarize(path: Path, top: int = 25) -> dict:
         "endpoints": dict(endpoints.most_common(top)),
         "dns_queries": dict(dns_queries.most_common(top)),
         "destination_ports": dict(ports.most_common(top)),
+        "port_scans": dict(scans.most_common(top)),
     }
 
 
@@ -334,6 +350,10 @@ def main() -> int:
         print("Destination ports:")
         for port, count in report["destination_ports"].items():
             print(f"  {port}: {count}")
+        if report["port_scans"]:
+            print("Possible port scans (ports tried):")
+            for pair, count in report["port_scans"].items():
+                print(f"  {pair}: {count}")
         print("DNS queries:")
         for name, count in report["dns_queries"].items():
             print(f"  {name}: {count}")

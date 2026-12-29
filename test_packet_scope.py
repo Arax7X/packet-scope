@@ -251,6 +251,27 @@ class DnsOverTcp(unittest.TestCase):
         ip[9] = 6
         packet = frame[:14] + bytes(ip) + tcp + struct.pack(">H", len(message)) + message
         self.assertEqual(self.summary(classic(packet))["dns_queries"], {"tcp.example.com": 1})
+class PortScans(unittest.TestCase):
+    summary = Pcapng.summary
+
+    def segment(self, port, flags, source=10, destination=20, reply=False):
+        ip = bytearray(20)
+        ip[0], ip[9] = 0x45, 6
+        ip[12:16] = bytes([10, 0, 0, destination if reply else source])
+        ip[16:20] = bytes([10, 0, 0, source if reply else destination])
+        ports = (port, 50000) if reply else (50000, port)
+        tcp = struct.pack(">HHIIBBHHH", *ports, 1, 0, 0x50, flags, 1000, 0, 0)
+        return bytes(12) + bytes([8, 0]) + bytes(ip) + tcp
+
+    def test_many_ports_on_one_host(self):
+        frames = [self.segment(port, 0x02) for port in range(20, 40)]
+        report = self.summary(classic(*frames))
+        self.assertEqual(report["port_scans"], {"10.0.0.10 -> 10.0.0.20": 20})
+
+    def test_replies_and_repeats_are_not_a_scan(self):
+        frames = [self.segment(port, 0x12, reply=True) for port in range(20, 40)]
+        frames += [self.segment(443, 0x02) for _ in range(40)]
+        self.assertEqual(self.summary(classic(*frames))["port_scans"], {})
 
 if __name__ == "__main__":
     unittest.main()
