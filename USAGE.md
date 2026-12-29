@@ -4,7 +4,7 @@ PacketScope is an offline PCAP and pcapng summary tool for defensive traffic ana
 
 ## Features
 
-- Ethernet, Linux cooked (`tcpdump -i any`), VLAN, IPv4, IPv6, TCP, UDP, ICMP, and DNS protocol counts
+- Ethernet, Linux cooked (`tcpdump -i any`), BSD loopback, VLAN, IPv4, IPv6, TCP, UDP, ICMP, and DNS protocol counts
 - Top source/destination endpoints
 - Basic DNS query-name extraction
 - JSON and text reports

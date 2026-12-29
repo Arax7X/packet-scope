@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reads loopback captures from macOS and BSD (`tcpdump -i lo0`).
 - ARP packets are counted instead of being left out of the protocol list.
 - A DNS name cut off by a snap length is left out instead of being listed as a shorter name.
 - Byte totals use the original packet length, so captures made with a snap length (`tcpdump -s`) are no longer undercounted.

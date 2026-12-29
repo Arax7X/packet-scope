@@ -102,7 +102,7 @@ def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -
         protocols["ICMPv6"] += 1
 
 
-LINK_TYPES = (1, 101, 113, 228, 276)
+LINK_TYPES = (0, 1, 101, 108, 113, 228, 276)
 
 
 def classic_records(data: bytes):
@@ -226,6 +226,12 @@ def summarize(path: Path, top: int = 25) -> dict:
             if len(frame) < ip_offset:
                 continue
             ether_type = struct.unpack(">H", frame[type_at:type_at + 2])[0]
+        elif network in (0, 108):
+            # BSD loopback, as from "tcpdump -i lo0" on macOS: four bytes of
+            # address family, then the IP packet.
+            ip_offset = 4
+            version = frame[4] >> 4 if len(frame) > 4 else 0
+            ether_type = {4: 0x0800, 6: 0x86DD}.get(version, 0)
         elif network == 101:
             # Raw IP: the version number in the first byte says which kind.
             ether_type = 0x86DD if frame[:1] and frame[0] >> 4 == 6 else 0x0800

@@ -233,6 +233,13 @@ class Arp(unittest.TestCase):
     def test_arp_is_counted(self):
         frame = bytes.fromhex("ffffffffffff00112233445508060001080006040001") + bytes(20)
         self.assertEqual(self.summary(classic(frame))["protocols"], {"ARP": 1})
+class Loopback(unittest.TestCase):
+    summary = Pcapng.summary
+
+    def test_macos_loopback_capture(self):
+        ip = ethernet_ipv4_udp_dns()[14:]
+        report = self.summary(classic(struct.pack("<I", 2) + ip, link=0))
+        self.assertEqual(report["protocols"], {"IPv4": 1, "UDP": 1, "DNS": 1})
 
 if __name__ == "__main__":
     unittest.main()
