@@ -219,6 +219,14 @@ class ShortenedPackets(unittest.TestCase):
 
     def test_bytes_count_the_length_on_the_wire(self):
         self.assertEqual(self.summary(classic(bytes(60), extra=1440))["bytes"], 1500)
+class CutOffName(unittest.TestCase):
+    summary = Pcapng.summary
+
+    def test_half_a_name_is_not_listed(self):
+        frame = ethernet_ipv4_udp_dns("www.example.com")
+        for cut in (8, 12, 16):
+            self.assertEqual(self.summary(classic(frame[:-cut], extra=cut))["dns_queries"], {}, cut)
+        self.assertIn("www.example.com", self.summary(classic(frame))["dns_queries"])
 
 if __name__ == "__main__":
     unittest.main()

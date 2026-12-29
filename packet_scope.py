@@ -12,6 +12,7 @@ def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, in
     jumped = False
     original_offset = offset
     seen = set()
+    complete = False
 
     while offset < len(packet):
         if offset in seen:
@@ -20,6 +21,7 @@ def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, in
         length = packet[offset]
         if length == 0:
             offset += 1
+            complete = True
             break
         if length & 0xC0 == 0xC0:
             if offset + 1 >= len(packet):
@@ -30,6 +32,7 @@ def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, in
             labels.append(name)
             offset += 2
             jumped = True
+            complete = bool(name)
             break
         offset += 1
         if offset + length > len(packet):
@@ -39,9 +42,10 @@ def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, in
         label = packet[offset:offset + length].decode("ascii", "replace")
         labels.append("".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in label))
         offset += length
-        if jumped:
-            break
 
+    # Half a name, cut off by a snap length, would look like a different one.
+    if not complete:
+        return "", offset
     if jumped:
         return ".".join(part for part in labels if part), offset
     return ".".join(labels), offset

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A DNS name cut off by a snap length is left out instead of being listed as a shorter name.
 - Byte totals use the original packet length, so captures made with a snap length (`tcpdump -s`) are no longer undercounted.
 - Reads pcapng files, the format Wireshark saves by default.
 - IPv6 traffic now shows destination ports, DNS over TCP and ICMPv6, including behind extension headers.
