@@ -42,3 +42,12 @@ The report lists destination ports and the number of seconds between the first a
 ## Markdown report
 
 `--markdown` prints the summary as tables for an incident note.
+
+## Install as a command
+
+```sh
+pipx install git+https://github.com/Arax7X/packet-scope
+packet-scope --help
+```
+
+`pip install` works too, inside a virtual environment.

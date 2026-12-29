@@ -14,3 +14,4 @@ jobs:
           python-version: "3"
       - run: python3 -m unittest test_packet_scope.py
       - run: python3 -m py_compile packet_scope.py
+      - run: pip install . && packet-scope --help

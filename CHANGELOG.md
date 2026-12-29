@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Can be installed with pipx or pip, which adds a `packet-scope` command.
 - `--markdown` prints the summary as tables.
 - Lists possible port scans: one host opening TCP connections to 15 or more ports of another.
 - Names asked for over DNS on TCP are listed, not only counted.
