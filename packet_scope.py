@@ -255,6 +255,9 @@ def summarize(path: Path, top: int = 25) -> dict:
                 continue
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
 
+        elif ether_type == 0x0806:
+            protocols["ARP"] += 1
+
         elif ether_type == 0x86DD:
             protocols["IPv6"] += 1
             if len(frame) < ip_offset + 40:

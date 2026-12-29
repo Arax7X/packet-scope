@@ -227,6 +227,12 @@ class CutOffName(unittest.TestCase):
         for cut in (8, 12, 16):
             self.assertEqual(self.summary(classic(frame[:-cut], extra=cut))["dns_queries"], {}, cut)
         self.assertIn("www.example.com", self.summary(classic(frame))["dns_queries"])
+class Arp(unittest.TestCase):
+    summary = Pcapng.summary
+
+    def test_arp_is_counted(self):
+        frame = bytes.fromhex("ffffffffffff00112233445508060001080006040001") + bytes(20)
+        self.assertEqual(self.summary(classic(frame))["protocols"], {"ARP": 1})
 
 if __name__ == "__main__":
     unittest.main()
