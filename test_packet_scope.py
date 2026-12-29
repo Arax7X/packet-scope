@@ -240,6 +240,17 @@ class Loopback(unittest.TestCase):
         ip = ethernet_ipv4_udp_dns()[14:]
         report = self.summary(classic(struct.pack("<I", 2) + ip, link=0))
         self.assertEqual(report["protocols"], {"IPv4": 1, "UDP": 1, "DNS": 1})
+class DnsOverTcp(unittest.TestCase):
+    summary = Pcapng.summary
+
+    def test_the_name_is_listed(self):
+        frame = ethernet_ipv4_udp_dns("tcp.example.com")
+        message = frame[14 + 20 + 8:]
+        tcp = struct.pack(">HHIIBBHHH", 50000, 53, 1, 1, 0x50, 0x18, 1000, 0, 0)
+        ip = bytearray(frame[14:34])
+        ip[9] = 6
+        packet = frame[:14] + bytes(ip) + tcp + struct.pack(">H", len(message)) + message
+        self.assertEqual(self.summary(classic(packet))["dns_queries"], {"tcp.example.com": 1})
 
 if __name__ == "__main__":
     unittest.main()

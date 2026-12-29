@@ -75,6 +75,14 @@ def ipv6_payload(frame: bytes, ip_offset: int) -> tuple[int, int, bool]:
     return protocol, offset, False
 
 
+def count_query(dns: bytes, dns_queries) -> None:
+    flags, questions = struct.unpack(">HH", dns[2:6])
+    if questions and not flags & 0x8000:
+        query, _ = decode_dns_name(dns, 12)
+        if query:
+            dns_queries[query] += 1
+
+
 def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -> None:
     """TCP, UDP, ICMP and DNS counts, the same for IPv4 and IPv6."""
     if protocol in (6, 17):
@@ -88,14 +96,15 @@ def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -
             return
         if protocol == 6:
             protocols["DNS"] += 1
+            if len(frame) < transport + 20:
+                return
+            # Over TCP each message starts with two bytes giving its length.
+            message = frame[transport + (frame[transport + 12] >> 4) * 4:]
+            if destination_port == 53 and len(message) >= 14:
+                count_query(message[2:], dns_queries)
         elif len(frame) >= transport + 20:
             protocols["DNS"] += 1
-            dns = frame[transport + 8:]
-            flags, questions = struct.unpack(">HH", dns[2:6])
-            if questions and not flags & 0x8000:
-                query, _ = decode_dns_name(dns, 12)
-                if query:
-                    dns_queries[query] += 1
+            count_query(frame[transport + 8:], dns_queries)
     elif protocol == 1:
         protocols["ICMP"] += 1
     elif protocol == 58:
