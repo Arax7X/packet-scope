@@ -273,5 +273,17 @@ class PortScans(unittest.TestCase):
         frames += [self.segment(443, 0x02) for _ in range(40)]
         self.assertEqual(self.summary(classic(*frames))["port_scans"], {})
 
+
+class MarkdownTests(unittest.TestCase):
+    def test_tables_escape_names_from_the_capture(self):
+        import packet_scope
+        report = {"file": "a.pcap", "packets": 1, "bytes": 2, "duration_seconds": 0, "truncated": False,
+                  "protocols": {"UDP": 1}, "endpoints": {}, "destination_ports": {}, "port_scans": {},
+                  "dns_queries": {"a|b\n.test": 1}}
+        text = packet_scope.markdown(report)
+        self.assertIn("| a\\|b .test | 1 |", text)
+        self.assertNotIn("Top endpoints", text)
+
+
 if __name__ == "__main__":
     unittest.main()

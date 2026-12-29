@@ -38,3 +38,7 @@ The report lists destination ports and the number of seconds between the first a
 ## Shorter lists
 
 `--top 5` shows five endpoints, ports and DNS names instead of 25.
+
+## Markdown report
+
+`--markdown` prints the summary as tables for an incident note.

@@ -317,12 +317,31 @@ def summarize(path: Path, top: int = 25) -> dict:
     }
 
 
-def main() -> int:
+def markdown(report):
+    def cell(value):
+        return "".join(c if c.isprintable() else " " for c in str(value)).replace("|", "\\|")
+
+    lines = [f"**{cell(report['file'])}**: {report['packets']} packets, {report['bytes']} bytes, "
+             f"{report['duration_seconds']} s"]
+    if report["truncated"]:
+        lines += ["", "The file is cut off; these numbers cover only the complete packets."]
+    for title, key in (("Protocols", "protocols"), ("Top endpoints", "endpoints"),
+                       ("Destination ports", "destination_ports"), ("Possible port scans", "port_scans"),
+                       ("DNS queries", "dns_queries")):
+        if report[key]:
+            lines += ["", f"| {title} | Count |", "|---|---|"]
+            lines += [f"| {cell(name)} | {count} |" for name, count in report[key].items()]
+    return "\n".join(lines)
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Offline PCAP and pcapng protocol and DNS summary.")
     parser.add_argument("capture")
-    parser.add_argument("--json", action="store_true", dest="as_json")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", dest="as_json")
+    output.add_argument("--markdown", action="store_true", help="tables for incident notes")
     parser.add_argument("--top", type=int, default=25, help="rows per list (default 25)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.top < 1:
         parser.error("--top must be at least 1")
 
@@ -334,6 +353,8 @@ def main() -> int:
 
     if args.as_json:
         print(json.dumps(report, indent=2))
+    elif args.markdown:
+        print(markdown(report))
     else:
         print(f"Capture: {report['file']}")
         if report["truncated"]:
