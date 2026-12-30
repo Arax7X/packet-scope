@@ -235,11 +235,6 @@ def summarize(path: Path, top: int = 25) -> dict:
                 continue
             ether_type = struct.unpack(">H", frame[12:14])[0]
             ip_offset = 14
-            if ether_type == 0x8100:
-                if len(frame) < 18:
-                    continue
-                ether_type = struct.unpack(">H", frame[16:18])[0]
-                ip_offset = 18
         elif network in (113, 276):
             # "Linux cooked" captures, what tcpdump -i any writes (v1 and v2).
             ip_offset, type_at = (16, 14) if network == 113 else (20, 0)
@@ -259,6 +254,11 @@ def summarize(path: Path, top: int = 25) -> dict:
         else:
             ether_type = 0x0800
             ip_offset = 0
+
+        # VLAN tags, also two deep (QinQ) and in "cooked" captures.
+        while ether_type in (0x8100, 0x88A8) and len(frame) >= ip_offset + 4:
+            ether_type = struct.unpack(">H", frame[ip_offset + 2:ip_offset + 4])[0]
+            ip_offset += 4
 
         if ether_type == 0x0800:
             protocols["IPv4"] += 1

@@ -285,5 +285,23 @@ class MarkdownTests(unittest.TestCase):
         self.assertNotIn("Top endpoints", text)
 
 
+class VlanTests(unittest.TestCase):
+    def summary(self, frame, link):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v.pcap"
+            path.write_bytes(struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link)
+                             + struct.pack("<IIII", 1, 0, len(frame), len(frame)) + frame)
+            return packet_scope.summarize(path)
+
+    def test_stacked_and_cooked_tags(self):
+        packet = bytes(ethernet_ipv4_udp_dns())
+        qinq = packet[:12] + bytes.fromhex("88a80064 810000c8") + packet[12:]
+        cooked = bytes(14) + bytes.fromhex("8100 0064 0800") + packet[14:]
+        for frame, link in ((qinq, 1), (cooked, 113)):
+            report = self.summary(frame, link)
+            self.assertEqual(report["dns_queries"], {"example.com": 1})
+            self.assertEqual(report["destination_ports"], {"53/udp": 1})
+
+
 if __name__ == "__main__":
     unittest.main()
