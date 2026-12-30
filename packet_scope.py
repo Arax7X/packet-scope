@@ -8,6 +8,13 @@ from collections import Counter
 from pathlib import Path
 
 
+def printable(raw: bytes) -> str:
+    """Whoever sent the packet chose these bytes; show control characters as
+    \\x1b so they cannot act on the terminal."""
+    text = raw.decode("ascii", "replace")
+    return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in text)
+
+
 def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, int]:
     labels = []
     jumped = False
@@ -38,10 +45,7 @@ def decode_dns_name(packet: bytes, offset: int, depth: int = 0) -> tuple[str, in
         offset += 1
         if offset + length > len(packet):
             break
-        # Whoever sent the packet chose these bytes; show control characters as
-        # \x1b so they cannot act on the terminal.
-        label = packet[offset:offset + length].decode("ascii", "replace")
-        labels.append("".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in label))
+        labels.append(printable(packet[offset:offset + length]))
         offset += length
 
     # Half a name, cut off by a snap length, would look like a different one.
@@ -93,6 +97,63 @@ def note_attempt(frame, protocol, transport, pair, attempts) -> None:
     """Remember the port of a TCP SYN without ACK, which opens a connection."""
     if protocol == 6 and len(frame) >= transport + 14 and frame[transport + 13] & 0x12 == 0x02:
         attempts.setdefault(pair, set()).add(struct.unpack(">H", frame[transport + 2:transport + 4])[0])
+
+
+def server_name(hello: bytes):
+    """The server name in a TLS ClientHello; "" when there is none, None when more bytes are needed."""
+    # Records may split a handshake message, so join them first.
+    message, offset = b"", 0
+    while offset + 5 <= len(hello) and hello[offset] == 22:
+        size = int.from_bytes(hello[offset + 3:offset + 5], "big")
+        message += hello[offset + 5:offset + 5 + size]
+        offset += 5 + size
+    if len(message) < 4:
+        return None
+    if message[0] != 1:
+        return ""
+    end = 4 + int.from_bytes(message[1:4], "big")
+
+    def field(at, width):
+        """A value of a length that the bytes before it give, and where the next one starts."""
+        size = int.from_bytes(message[at:at + width], "big")
+        return message[at + width:at + width + size], at + width + size
+
+    _, at = field(38, 1)  # session id, after the version and the random bytes
+    _, at = field(at, 2)  # cipher suites
+    _, at = field(at, 1)  # compression methods
+    at += 2  # length of all extensions
+    while at + 4 <= end:
+        kind = int.from_bytes(message[at:at + 2], "big")
+        data, at = field(at + 2, 2)
+        if at > len(message):
+            break
+        if kind == 0:
+            size = int.from_bytes(data[3:5], "big")
+            return printable(data[5:5 + size]).lower()
+    return "" if len(message) >= end else None
+
+
+def note_hello(frame, protocol, transport, pair, hellos, tls_names) -> None:
+    """Count the server names asked for when a TLS connection opens."""
+    if protocol != 6 or len(frame) < transport + 20:
+        return
+    payload = frame[transport + (frame[transport + 12] >> 4) * 4:]
+    if not payload:
+        return
+    flow = (pair, frame[transport:transport + 4])
+    sequence = int.from_bytes(frame[transport + 4:transport + 8], "big")
+    if flow in hellos and hellos[flow][0] == sequence:
+        data = hellos.pop(flow)[1] + payload
+    elif payload[:2] == b"\x16\x03" and payload[5:6] in (b"\x01", b""):
+        data = payload
+    else:
+        return
+    name = server_name(data)
+    if name:
+        tls_names[name] += 1
+    # Today's browsers often need two packets for this message.
+    elif name is None and len(data) < 0x10000:
+        hellos[flow] = ((sequence + len(payload)) & 0xFFFFFFFF, data)
 
 
 def count_transport(frame, protocol, transport, protocols, ports, dns_queries) -> None:
@@ -215,6 +276,8 @@ def summarize(path: Path, top: int = 25) -> dict:
     dns_queries = Counter()
     ports = Counter()
     attempts = {}
+    tls_names = Counter()
+    hellos = {}
     packets = 0
     bytes_seen = 0
     truncated = False
@@ -283,6 +346,7 @@ def summarize(path: Path, top: int = 25) -> dict:
                 continue
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
             note_attempt(frame, protocol, transport, f"{source} -> {destination}", attempts)
+            note_hello(frame, protocol, transport, f"{source} -> {destination}", hellos, tls_names)
 
         elif ether_type == 0x0806:
             protocols["ARP"] += 1
@@ -301,6 +365,7 @@ def summarize(path: Path, top: int = 25) -> dict:
                 continue
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
             note_attempt(frame, protocol, transport, f"{source} -> {destination}", attempts)
+            note_hello(frame, protocol, transport, f"{source} -> {destination}", hellos, tls_names)
 
     scans = Counter({pair: len(found) for pair, found in attempts.items() if len(found) >= SCAN_PORTS})
 
@@ -316,6 +381,7 @@ def summarize(path: Path, top: int = 25) -> dict:
         "dns_queries": dict(dns_queries.most_common(top)),
         "destination_ports": dict(ports.most_common(top)),
         "port_scans": dict(scans.most_common(top)),
+        "tls_server_names": dict(tls_names.most_common(top)),
     }
 
 
@@ -329,8 +395,9 @@ def markdown(report):
         lines += ["", "The file is cut off; these numbers cover only the complete packets."]
     for title, key in (("Protocols", "protocols"), ("Top endpoints", "endpoints"),
                        ("Destination ports", "destination_ports"), ("Possible port scans", "port_scans"),
-                       ("DNS queries", "dns_queries")):
-        if report[key]:
+                       ("DNS queries", "dns_queries"),
+                       ("TLS server names", "tls_server_names")):
+        if report.get(key):
             lines += ["", f"| {title} | Count |", "|---|---|"]
             lines += [f"| {cell(name)} | {count} |" for name, count in report[key].items()]
     return "\n".join(lines)
@@ -380,6 +447,10 @@ def main(argv=None) -> int:
         print("DNS queries:")
         for name, count in report["dns_queries"].items():
             print(f"  {name}: {count}")
+        if report["tls_server_names"]:
+            print("TLS server names:")
+            for name, count in report["tls_server_names"].items():
+                print(f"  {name}: {count}")
     return 0
 
 

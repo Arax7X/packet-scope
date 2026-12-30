@@ -24,7 +24,58 @@ def ethernet_ipv4_udp_dns(name: str = "example.com") -> bytes:
     return ethernet + ip + udp + dns
 
 
+def client_hello(name: str) -> bytes:
+    host = name.encode()
+    entry = b"\x00" + len(host).to_bytes(2, "big") + host
+    names = len(entry).to_bytes(2, "big") + entry
+    # A long unknown extension first, as browsers send large keys.
+    extensions = (b"\x0a\x0a" + (1200).to_bytes(2, "big") + bytes(1200)
+                  + b"\x00\x00" + len(names).to_bytes(2, "big") + names)
+    body = (b"\x03\x03" + bytes(32) + b"\x00" + b"\x00\x02\x13\x01" + b"\x01\x00"
+            + len(extensions).to_bytes(2, "big") + extensions)
+    message = b"\x01" + len(body).to_bytes(3, "big") + body
+    return b"\x16\x03\x01" + len(message).to_bytes(2, "big") + message
+
+
+def tcp_frame(payload: bytes, sequence: int = 1000) -> bytes:
+    ethernet = bytes.fromhex("00112233445566778899aabb0800")
+    ip = bytearray(20)
+    ip[0] = 0x45
+    ip[2:4] = (40 + len(payload)).to_bytes(2, "big")
+    ip[9] = 6
+    ip[12:16] = bytes([10, 0, 0, 1])
+    ip[16:20] = bytes([10, 0, 0, 2])
+    tcp = struct.pack(">HHIIBBHHH", 40000, 443, sequence, 1, 0x50, 0x18, 1000, 0, 0)
+    return ethernet + bytes(ip) + tcp + payload
+
+
+def summary_of(*frames: bytes) -> dict:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "capture.pcap"
+        data = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        for frame in frames:
+            data += struct.pack("<IIII", 0, 0, len(frame), len(frame)) + frame
+        path.write_bytes(data)
+        return packet_scope.summarize(path)
+
+
 class PacketScopeTests(unittest.TestCase):
+    def test_lists_tls_server_names(self):
+        report = summary_of(tcp_frame(client_hello("Login.Example.COM")))
+        self.assertEqual(report["tls_server_names"], {"login.example.com": 1})
+        self.assertIn("| TLS server names |", packet_scope.markdown(report))
+
+    def test_reads_a_server_name_split_over_two_packets(self):
+        hello = client_hello("example.org")
+        report = summary_of(tcp_frame(hello[:700]), tcp_frame(hello[700:], sequence=1700))
+        self.assertEqual(report["tls_server_names"], {"example.org": 1})
+
+    def test_half_a_hello_and_other_tcp_data_give_no_server_name(self):
+        hello = client_hello("example.org")
+        report = summary_of(tcp_frame(hello[:-4]), tcp_frame(b"GET / HTTP/1.1\r\n"),
+                            tcp_frame(b"\x16\x03\x01\x00\x02\x01\x00"))
+        self.assertEqual(report["tls_server_names"], {})
+
     def test_summarizes_udp_dns_packet(self):
         frame = ethernet_ipv4_udp_dns()
         with tempfile.TemporaryDirectory() as directory:

@@ -7,6 +7,7 @@ PacketScope is an offline PCAP and pcapng summary tool for defensive traffic ana
 - Ethernet, Linux cooked (`tcpdump -i any`), BSD loopback, VLAN, IPv4, IPv6, TCP, UDP, ICMP, and DNS protocol counts
 - Top source/destination endpoints
 - Basic DNS query-name extraction
+- Server names from TLS connections
 - Possible port scans: connection attempts to 15 or more ports of one host
 - JSON and text reports
 - No packet crafting, active probing, or external dependencies
@@ -51,3 +52,7 @@ packet-scope --help
 ```
 
 `pip install` works too, inside a virtual environment.
+
+## TLS server names
+
+Most traffic is encrypted, but the opening message of a TLS connection names the server. These names are listed under "TLS server names", which often shows more than DNS does. A connection that started before the capture, QUIC (HTTP/3) and Encrypted Client Hello do not show a name.
