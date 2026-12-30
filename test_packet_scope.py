@@ -1,3 +1,5 @@
+import contextlib
+import io
 import struct
 import tempfile
 import unittest
@@ -34,6 +36,14 @@ class PacketScopeTests(unittest.TestCase):
             self.assertEqual(report["packets"], 1)
             self.assertIn("DNS", report["protocols"])
             self.assertIn("example.com", report["dns_queries"])
+
+    def test_unreadable_file_is_an_error_when_run_as_an_installed_command(self):
+        # The installed command imports the module and calls main(), so
+        # nothing under "if __name__" runs.
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            self.assertEqual(packet_scope.main(["no-such-file.pcap"]), 1)
+        self.assertIn("Error:", errors.getvalue())
 
     def test_rejects_empty_capture(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -3,6 +3,7 @@ import argparse
 import json
 import socket
 import struct
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -383,5 +384,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    import sys
     raise SystemExit(main())

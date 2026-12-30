@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The installed `packet-scope` command shows an error message for a missing or unsupported file instead of crashing.
 - DNS names that differ only in capital letters are counted as one name.
 - Packets with two VLAN tags (QinQ) and tagged packets in Linux cooked captures are no longer left out of the summary.
 - Can be installed with pipx or pip, which adds a `packet-scope` command.
