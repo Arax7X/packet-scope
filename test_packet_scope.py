@@ -303,5 +303,17 @@ class VlanTests(unittest.TestCase):
             self.assertEqual(report["destination_ports"], {"53/udp": 1})
 
 
+class DnsCaseTests(unittest.TestCase):
+    def test_mixed_case_is_one_name(self):
+        frames = [ethernet_ipv4_udp_dns(name) for name in ("ExAmple.COM", "example.com")]
+        data = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        for frame in frames:
+            data += struct.pack("<IIII", 1, 0, len(frame), len(frame)) + bytes(frame)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "c.pcap"
+            path.write_bytes(data)
+            self.assertEqual(packet_scope.summarize(path)["dns_queries"], {"example.com": 2})
+
+
 if __name__ == "__main__":
     unittest.main()

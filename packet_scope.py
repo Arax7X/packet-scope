@@ -80,7 +80,8 @@ def count_query(dns: bytes, dns_queries) -> None:
     if questions and not flags & 0x8000:
         query, _ = decode_dns_name(dns, 12)
         if query:
-            dns_queries[query] += 1
+            # Case does not matter in DNS, and some resolvers mix it on purpose.
+            dns_queries[query.lower()] += 1
 
 
 # Connection attempts to this many ports of one host look like a scan.

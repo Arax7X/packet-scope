@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- DNS names that differ only in capital letters are counted as one name.
 - Packets with two VLAN tags (QinQ) and tagged packets in Linux cooked captures are no longer left out of the summary.
 - Can be installed with pipx or pip, which adds a `packet-scope` command.
 - `--markdown` prints the summary as tables.
