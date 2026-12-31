@@ -439,5 +439,13 @@ class OldRemoteShells(unittest.TestCase):
         self.assertEqual(summary_of(bytes(frame))["cleartext_logins"], {"10.0.0.1 -> 10.0.0.2": "rlogin"})
 
 
+class PlainLdap(unittest.TestCase):
+    def test_ldap_on_389_is_listed_and_ldaps_is_not(self):
+        for port, expected in ((389, {"10.0.0.1 -> 10.0.0.2": "LDAP"}), (636, {})):
+            frame = bytearray(tcp_frame(b"bind"))
+            frame[36:38] = port.to_bytes(2, "big")
+            self.assertEqual(summary_of(bytes(frame))["cleartext_logins"], expected)
+
+
 if __name__ == "__main__":
     unittest.main()

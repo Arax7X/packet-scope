@@ -96,7 +96,7 @@ SCAN_PORTS = 15
 
 
 # Services that, unless upgraded afterwards, carry the password as readable text.
-CLEARTEXT = {21: "FTP", 23: "Telnet", 110: "POP3", 143: "IMAP", 512: "rexec", 513: "rlogin"}
+CLEARTEXT = {21: "FTP", 23: "Telnet", 110: "POP3", 143: "IMAP", 389: "LDAP", 512: "rexec", 513: "rlogin"}
 
 
 def note_attempt(frame, protocol, transport, pair, attempts) -> None:
