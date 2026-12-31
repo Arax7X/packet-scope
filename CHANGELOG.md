@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Connections to FTP, Telnet, POP3 and IMAP are listed, since they usually carry the password as readable text.
 - Lists the server names asked for in TLS connections, such as the HTTPS sites that were visited.
 - The installed `packet-scope` command shows an error message for a missing or unsupported file instead of crashing.
 - DNS names that differ only in capital letters are counted as one name.

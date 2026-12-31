@@ -376,5 +376,23 @@ class DnsCaseTests(unittest.TestCase):
             self.assertEqual(packet_scope.summarize(path)["dns_queries"], {"example.com": 2})
 
 
+class CleartextTests(unittest.TestCase):
+    def syn(self, port):
+        frame = bytearray(tcp_frame(b""))
+        frame[36:38] = port.to_bytes(2, "big")
+        frame[47] = 0x02
+        return bytes(frame)
+
+    def test_a_connection_to_an_unencrypted_login_is_listed(self):
+        report = summary_of(self.syn(23), self.syn(21), self.syn(443))
+        self.assertEqual(report["cleartext_logins"], {"10.0.0.1 -> 10.0.0.2": "FTP, Telnet"})
+        self.assertIn("unencrypted", packet_scope.markdown(report))
+        self.assertEqual(summary_of(self.syn(443))["cleartext_logins"], {})
+
+    def test_a_port_scan_is_not_reported_as_logins(self):
+        report = summary_of(*[self.syn(port) for port in range(20, 40)])
+        self.assertEqual(report["cleartext_logins"], {})
+
+
 if __name__ == "__main__":
     unittest.main()

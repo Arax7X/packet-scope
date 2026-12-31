@@ -93,6 +93,10 @@ def count_query(dns: bytes, dns_queries) -> None:
 SCAN_PORTS = 15
 
 
+# Services that, unless upgraded afterwards, carry the password as readable text.
+CLEARTEXT = {21: "FTP", 23: "Telnet", 110: "POP3", 143: "IMAP"}
+
+
 def note_attempt(frame, protocol, transport, pair, attempts) -> None:
     """Remember the port of a TCP SYN without ACK, which opens a connection."""
     if protocol == 6 and len(frame) >= transport + 14 and frame[transport + 13] & 0x12 == 0x02:
@@ -369,6 +373,10 @@ def summarize(path: Path, top: int = 25) -> dict:
 
     scans = Counter({pair: len(found) for pair, found in attempts.items() if len(found) >= SCAN_PORTS})
 
+    # A scan touches these ports too, without anyone logging in.
+    cleartext = {pair: ", ".join(CLEARTEXT[port] for port in sorted(found) if port in CLEARTEXT)
+                 for pair, found in attempts.items() if pair not in scans and found & CLEARTEXT.keys()}
+
     return {
         "truncated": truncated,
         "file": str(path),
@@ -381,6 +389,7 @@ def summarize(path: Path, top: int = 25) -> dict:
         "dns_queries": dict(dns_queries.most_common(top)),
         "destination_ports": dict(ports.most_common(top)),
         "port_scans": dict(scans.most_common(top)),
+        "cleartext_logins": dict(sorted(cleartext.items())[:top]),
         "tls_server_names": dict(tls_names.most_common(top)),
     }
 
@@ -400,6 +409,9 @@ def markdown(report):
         if report.get(key):
             lines += ["", f"| {title} | Count |", "|---|---|"]
             lines += [f"| {cell(name)} | {count} |" for name, count in report[key].items()]
+    if report.get("cleartext_logins"):
+        lines += ["", "| Connections that may send passwords unencrypted | Service |", "|---|---|"]
+        lines += [f"| {cell(pair)} | {name} |" for pair, name in report["cleartext_logins"].items()]
     return "\n".join(lines)
 
 
@@ -444,6 +456,10 @@ def main(argv=None) -> int:
             print("Possible port scans (ports tried):")
             for pair, count in report["port_scans"].items():
                 print(f"  {pair}: {count}")
+        if report["cleartext_logins"]:
+            print("Connections that may send passwords unencrypted:")
+            for pair, name in report["cleartext_logins"].items():
+                print(f"  {pair}: {name}")
         print("DNS queries:")
         for name, count in report["dns_queries"].items():
             print(f"  {name}: {count}")
