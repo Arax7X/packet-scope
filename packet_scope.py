@@ -105,6 +105,23 @@ def note_attempt(frame, protocol, transport, pair, attempts) -> None:
         attempts.setdefault(pair, set()).add(struct.unpack(">H", frame[transport + 2:transport + 4])[0])
 
 
+def note_login(frame, protocol, transport, end, source, destination, seen) -> None:
+    """Remember, for the unencrypted login ports, refusals, answers and what clients sent."""
+    if protocol != 6 or len(frame) < transport + 20:
+        return
+    source_port, destination_port = struct.unpack(">HH", frame[transport:transport + 4])
+    flags = frame[transport + 13]
+    if source_port in CLEARTEXT:
+        way = (f"{destination} -> {source}", source_port)
+        if flags & 0x04:
+            seen["reset"].add(way)
+        elif flags & 0x12 == 0x12:
+            seen["answered"].add(way)
+    # Short Ethernet frames are padded, so the IP length says where the data ends.
+    if destination_port in CLEARTEXT and min(end, len(frame)) > transport + (frame[transport + 12] >> 4) * 4:
+        seen["sent"].add((f"{source} -> {destination}", destination_port))
+
+
 def server_name(hello: bytes):
     """The server name in a TLS ClientHello; "" when there is none, None when more bytes are needed."""
     # Records may split a handshake message, so join them first.
@@ -287,6 +304,7 @@ def summarize(path: Path, top: int = 25) -> dict:
     dns_queries = Counter()
     ports = Counter()
     attempts = {}
+    logins = {"reset": set(), "answered": set(), "sent": set()}
     tls_names = Counter()
     hellos = {}
     packets = 0
@@ -358,6 +376,10 @@ def summarize(path: Path, top: int = 25) -> dict:
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
             note_attempt(frame, protocol, transport, f"{source} -> {destination}", attempts)
             note_hello(frame, protocol, transport, f"{source} -> {destination}", hellos, tls_names)
+            total = struct.unpack(">H", frame[ip_offset + 2:ip_offset + 4])[0]
+            # Zero when the network card splits the data after the capture point.
+            end = ip_offset + total if total else len(frame)
+            note_login(frame, protocol, transport, end, source, destination, logins)
 
         elif ether_type == 0x0806:
             protocols["ARP"] += 1
@@ -377,12 +399,19 @@ def summarize(path: Path, top: int = 25) -> dict:
             count_transport(frame, protocol, transport, protocols, ports, dns_queries)
             note_attempt(frame, protocol, transport, f"{source} -> {destination}", attempts)
             note_hello(frame, protocol, transport, f"{source} -> {destination}", hellos, tls_names)
+            end = ip_offset + 40 + struct.unpack(">H", frame[ip_offset + 4:ip_offset + 6])[0]
+            note_login(frame, protocol, transport, end, source, destination, logins)
 
     scans = Counter({pair: len(found) for pair, found in attempts.items() if len(found) >= SCAN_PORTS})
 
-    # A scan touches these ports too, without anyone logging in.
-    cleartext = {pair: ", ".join(CLEARTEXT[port] for port in sorted(found) if port in CLEARTEXT)
-                 for pair, found in attempts.items() if pair not in scans and found & CLEARTEXT.keys()}
+    # A scan touches these ports too, without anyone logging in, and a refused connection
+    # carries no password. Data sent counts even when the capture missed the opening.
+    opened = {(pair, port) for pair, found in attempts.items() if pair not in scans for port in found & CLEARTEXT.keys()}
+    used = (opened - (logins["reset"] - logins["answered"])) | logins["sent"]
+    services = {}
+    for pair, port in sorted(used):
+        services.setdefault(pair, []).append(CLEARTEXT[port])
+    cleartext = {pair: ", ".join(names) for pair, names in services.items()}
 
     return {
         "truncated": truncated,

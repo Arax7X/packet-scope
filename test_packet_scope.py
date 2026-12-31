@@ -409,5 +409,26 @@ class GzipTests(unittest.TestCase):
                 packet_scope.summarize(path)
 
 
+class CleartextUseTests(unittest.TestCase):
+    def frame(self, source_port, destination_port, flags, payload=b"", reply=False):
+        frame = bytearray(tcp_frame(payload))
+        frame[26:34] = bytes([10, 0, 0, 2, 10, 0, 0, 1] if reply else [10, 0, 0, 1, 10, 0, 0, 2])
+        frame[34:38] = struct.pack(">HH", source_port, destination_port)
+        frame[47] = flags
+        return bytes(frame)
+
+    def test_a_refused_connection_is_not_listed(self):
+        report = summary_of(self.frame(40000, 23, 0x02), self.frame(23, 40000, 0x14, reply=True) + bytes(6))
+        self.assertEqual(report["cleartext_logins"], {})
+
+    def test_a_session_already_open_is_listed(self):
+        report = summary_of(self.frame(40000, 23, 0x18, b"secret\\r\\n"))
+        self.assertEqual(report["cleartext_logins"], {"10.0.0.1 -> 10.0.0.2": "Telnet"})
+
+    def test_padding_is_not_data(self):
+        report = summary_of(self.frame(40000, 23, 0x10) + bytes(6))
+        self.assertEqual(report["cleartext_logins"], {})
+
+
 if __name__ == "__main__":
     unittest.main()
