@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import argparse
+import gzip
+import zlib
 import json
 import socket
 import struct
@@ -262,6 +264,11 @@ def ticks_per_second(options: bytes, endian: str) -> int:
 
 def summarize(path: Path, top: int = 25) -> dict:
     data = path.read_bytes()
+    if data.startswith(b"\x1f\x8b"):
+        try:
+            data = gzip.decompress(data)
+        except (EOFError, zlib.error) as error:
+            raise ValueError(f"damaged gzip file: {error}") from None
     if len(data) < 24:
         raise ValueError("File is too small to be a PCAP")
 

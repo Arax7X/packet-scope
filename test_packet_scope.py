@@ -394,5 +394,20 @@ class CleartextTests(unittest.TestCase):
         self.assertEqual(report["cleartext_logins"], {})
 
 
+class GzipTests(unittest.TestCase):
+    def test_a_gzipped_capture_is_read(self):
+        import gzip
+        frame = ethernet_ipv4_udp_dns()
+        data = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        data += struct.pack("<IIII", 0, 0, len(frame), len(frame)) + frame
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "capture.pcap.gz"
+            path.write_bytes(gzip.compress(data))
+            self.assertEqual(packet_scope.summarize(path)["packets"], 1)
+            path.write_bytes(gzip.compress(data)[:-6])
+            with self.assertRaises(ValueError):
+                packet_scope.summarize(path)
+
+
 if __name__ == "__main__":
     unittest.main()
