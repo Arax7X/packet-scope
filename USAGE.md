@@ -8,7 +8,7 @@ PacketScope is an offline PCAP and pcapng summary tool for defensive traffic ana
 - Top source/destination endpoints
 - Basic DNS query-name extraction
 - Server names from TLS connections
-- Connections that may send passwords unencrypted: FTP (21), Telnet (23), POP3 (110) and IMAP (143)
+- Connections that may send passwords unencrypted: FTP (21), Telnet (23), POP3 (110), IMAP (143), rexec (512) and rlogin (513)
 - Possible port scans: connection attempts to 15 or more ports of one host
 - JSON and text reports
 - No packet crafting, active probing, or external dependencies

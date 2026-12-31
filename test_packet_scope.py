@@ -430,5 +430,14 @@ class CleartextUseTests(unittest.TestCase):
         self.assertEqual(report["cleartext_logins"], {})
 
 
+class OldRemoteShells(unittest.TestCase):
+    def test_rexec_and_rlogin_are_login_services(self):
+        self.assertEqual(packet_scope.CLEARTEXT[512], "rexec")
+        self.assertEqual(packet_scope.CLEARTEXT[513], "rlogin")
+        frame = bytearray(tcp_frame(b"secret"))
+        frame[36:38] = (513).to_bytes(2, "big")
+        self.assertEqual(summary_of(bytes(frame))["cleartext_logins"], {"10.0.0.1 -> 10.0.0.2": "rlogin"})
+
+
 if __name__ == "__main__":
     unittest.main()

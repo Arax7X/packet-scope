@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- rexec and rlogin connections are listed as unencrypted logins.
 - The unencrypted connection list leaves out refused connections, and includes sessions that were already open when the capture began.
 - `.pcap.gz` files are read without unpacking them.
 - Connections to FTP, Telnet, POP3 and IMAP are listed, since they usually carry the password as readable text.
