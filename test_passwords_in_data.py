@@ -1,5 +1,6 @@
 import unittest
 
+import packet_scope
 from test_packet_scope import summary_of, tcp_frame
 
 
@@ -33,6 +34,11 @@ class PasswordInDataTests(unittest.TestCase):
         self.assertEqual(found(head + b"user=a&password=fake", 80),
                          {"10.0.0.1 -> 10.0.0.2": "HTTP form password (port 80)"})
         self.assertEqual(found(head + b"user=a&password=", 80), {})
+
+    def test_snmp_community(self):
+        v2c = bytes.fromhex("3010020101040470726976a005020101")
+        self.assertTrue(packet_scope.snmp_with_community(v2c))
+        self.assertFalse(packet_scope.snmp_with_community(bytes.fromhex("3010020103300b0201")))
 
 
 if __name__ == "__main__":

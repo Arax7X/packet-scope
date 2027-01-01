@@ -130,11 +130,24 @@ HTTP_FORM_PASSWORD = re.compile(rb"(?i)(?:^|&)(?:password|passwd|pwd)=[^&]")
 SMTP_PORTS = (25, 587, 2525)
 
 
+def snmp_with_community(data: bytes) -> bool:
+    """SNMP 1 and 2c send their password, the community string, as readable text."""
+    if len(data) < 7 or data[0] != 0x30:
+        return False
+    at = 2 + (data[1] & 0x7F if data[1] & 0x80 else 0)
+    # INTEGER version (0 or 1), then the community as an OCTET STRING.
+    return data[at:at + 2] == b"\x02\x01" and data[at + 2:at + 3] in (b"\x00", b"\x01") and data[at + 3:at + 4] == b"\x04"
+
+
 def note_password(frame, protocol, transport, end, pair, seen) -> None:
     """Remember connections where the data itself shows a password being sent as text.
 
     Only the kind is kept, never the password.
     """
+    if protocol == 17 and len(frame) >= transport + 8:
+        port = int.from_bytes(frame[transport + 2:transport + 4], "big")
+        if port == 161 and snmp_with_community(frame[transport + 8:end]):
+            seen["shown"].add((pair, port, "SNMP community"))
     if protocol != 6 or len(frame) < transport + 20:
         return
     payload = frame[transport + (frame[transport + 12] >> 4) * 4:end]
