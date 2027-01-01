@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Redirected output on Windows no longer crashes on names with letters outside its codepage.
 - Cutting the output short, as with `| head`, no longer ends in an error.
 - SNMP 1 and 2c community strings on the wire are reported.
 - Passwords sent in unencrypted web forms are reported.
