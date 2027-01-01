@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Connections that send an HTTP Basic password or an SMTP login without TLS are listed. The password itself is never shown.
 - MQTT and Redis without TLS are reported.
 - Plain LDAP (port 389) connections are listed; they send simple-bind passwords as text.
 - rexec and rlogin connections are listed as unencrypted logins.

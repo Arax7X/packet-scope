@@ -3,6 +3,7 @@ import argparse
 import gzip
 import zlib
 import json
+import re
 import socket
 import struct
 import sys
@@ -121,6 +122,27 @@ def note_login(frame, protocol, transport, end, source, destination, seen) -> No
     # Short Ethernet frames are padded, so the IP length says where the data ends.
     if destination_port in CLEARTEXT and min(end, len(frame)) > transport + (frame[transport + 12] >> 4) * 4:
         seen["sent"].add((f"{source} -> {destination}", destination_port))
+
+
+HTTP_BASIC = re.compile(rb"(?i)\r\n(?:proxy-)?authorization:[ \t]*basic[ \t]+[a-z0-9+/]")
+HTTP_REQUEST = re.compile(rb"[A-Z]{3,10} [^ \r\n]+ HTTP/1\.[01]\r\n")
+SMTP_PORTS = (25, 587, 2525)
+
+
+def note_password(frame, protocol, transport, end, pair, seen) -> None:
+    """Remember connections where the data itself shows a password being sent as text.
+
+    Only the kind is kept, never the password.
+    """
+    if protocol != 6 or len(frame) < transport + 20:
+        return
+    payload = frame[transport + (frame[transport + 12] >> 4) * 4:end]
+    port = int.from_bytes(frame[transport + 2:transport + 4], "big")
+    # Headers end at the first empty line; a page that quotes one further down does not count.
+    if HTTP_REQUEST.match(payload) and HTTP_BASIC.search(payload.split(b"\r\n\r\n")[0]):
+        seen["shown"].add((pair, port, "HTTP Basic"))
+    elif port in SMTP_PORTS and payload[:11].upper() in (b"AUTH PLAIN ", b"AUTH PLAIN\r", b"AUTH LOGIN ", b"AUTH LOGIN\r"):
+        seen["shown"].add((pair, port, "SMTP login"))
 
 
 def server_name(hello: bytes):
@@ -305,7 +327,7 @@ def summarize(path: Path, top: int = 25) -> dict:
     dns_queries = Counter()
     ports = Counter()
     attempts = {}
-    logins = {"reset": set(), "answered": set(), "sent": set()}
+    logins = {"reset": set(), "answered": set(), "sent": set(), "shown": set()}
     tls_names = Counter()
     hellos = {}
     packets = 0
@@ -381,6 +403,7 @@ def summarize(path: Path, top: int = 25) -> dict:
             # Zero when the network card splits the data after the capture point.
             end = ip_offset + total if total else len(frame)
             note_login(frame, protocol, transport, end, source, destination, logins)
+            note_password(frame, protocol, transport, end, f"{source} -> {destination}", logins)
 
         elif ether_type == 0x0806:
             protocols["ARP"] += 1
@@ -402,6 +425,7 @@ def summarize(path: Path, top: int = 25) -> dict:
             note_hello(frame, protocol, transport, f"{source} -> {destination}", hellos, tls_names)
             end = ip_offset + 40 + struct.unpack(">H", frame[ip_offset + 4:ip_offset + 6])[0]
             note_login(frame, protocol, transport, end, source, destination, logins)
+            note_password(frame, protocol, transport, end, f"{source} -> {destination}", logins)
 
     scans = Counter({pair: len(found) for pair, found in attempts.items() if len(found) >= SCAN_PORTS})
 
@@ -412,6 +436,9 @@ def summarize(path: Path, top: int = 25) -> dict:
     services = {}
     for pair, port in sorted(used):
         services.setdefault(pair, []).append(CLEARTEXT[port])
+    for pair, port, kind in sorted(logins["shown"]):
+        label = f"{kind} (port {port})"
+        services.setdefault(pair, []).append(label)
     cleartext = {pair: ", ".join(names) for pair, names in services.items()}
 
     return {
