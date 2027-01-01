@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- MQTT and Redis without TLS are reported.
 - Plain LDAP (port 389) connections are listed; they send simple-bind passwords as text.
 - rexec and rlogin connections are listed as unencrypted logins.
 - The unencrypted connection list leaves out refused connections, and includes sessions that were already open when the capture began.
