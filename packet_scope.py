@@ -126,6 +126,7 @@ def note_login(frame, protocol, transport, end, source, destination, seen) -> No
 
 HTTP_BASIC = re.compile(rb"(?i)\r\n(?:proxy-)?authorization:[ \t]*basic[ \t]+[a-z0-9+/]")
 HTTP_REQUEST = re.compile(rb"[A-Z]{3,10} [^ \r\n]+ HTTP/1\.[01]\r\n")
+HTTP_FORM_PASSWORD = re.compile(rb"(?i)(?:^|&)(?:password|passwd|pwd)=[^&]")
 SMTP_PORTS = (25, 587, 2525)
 
 
@@ -141,6 +142,10 @@ def note_password(frame, protocol, transport, end, pair, seen) -> None:
     # Headers end at the first empty line; a page that quotes one further down does not count.
     if HTTP_REQUEST.match(payload) and HTTP_BASIC.search(payload.split(b"\r\n\r\n")[0]):
         seen["shown"].add((pair, port, "HTTP Basic"))
+    elif (payload.startswith(b"POST ") and HTTP_REQUEST.match(payload)
+          and b"application/x-www-form-urlencoded" in payload.split(b"\r\n\r\n")[0].lower()
+          and HTTP_FORM_PASSWORD.search(payload.partition(b"\r\n\r\n")[2])):
+        seen["shown"].add((pair, port, "HTTP form password"))
     elif port in SMTP_PORTS and payload[:11].upper() in (b"AUTH PLAIN ", b"AUTH PLAIN\r", b"AUTH LOGIN ", b"AUTH LOGIN\r"):
         seen["shown"].add((pair, port, "SMTP login"))
 

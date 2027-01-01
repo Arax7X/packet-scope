@@ -28,6 +28,12 @@ class PasswordInDataTests(unittest.TestCase):
                               (b"EHLO a.example\r\n", 25), (b"AUTH LOGIN\r\n", 9000)):
             self.assertEqual(found(payload, port), {}, payload)
 
+    def test_form_password(self):
+        head = b"POST /login HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n"
+        self.assertEqual(found(head + b"user=a&password=fake", 80),
+                         {"10.0.0.1 -> 10.0.0.2": "HTTP form password (port 80)"})
+        self.assertEqual(found(head + b"user=a&password=", 80), {})
+
 
 if __name__ == "__main__":
     unittest.main()
