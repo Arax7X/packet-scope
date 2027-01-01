@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- SNMP 1 and 2c community strings on the wire are reported.
 - Passwords sent in unencrypted web forms are reported.
 - Connections that send an HTTP Basic password or an SMTP login without TLS are listed. The password itself is never shown.
 - MQTT and Redis without TLS are reported.
