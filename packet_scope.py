@@ -149,7 +149,8 @@ def note_password(frame, protocol, transport, end, pair, seen) -> None:
     """
     if protocol == 17 and len(frame) >= transport + 8:
         port = int.from_bytes(frame[transport + 2:transport + 4], "big")
-        if port == 161 and snmp_with_community(frame[transport + 8:end]):
+        # Queries go to port 161; traps and informs, which carry it too, to 162.
+        if port in (161, 162) and snmp_with_community(frame[transport + 8:end]):
             seen["shown"].add((pair, port, "SNMP community"))
     if protocol != 6 or len(frame) < transport + 20:
         return
