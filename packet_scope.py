@@ -130,6 +130,8 @@ HTTP_REQUEST = re.compile(rb"[A-Z]{3,10} [^ \r\n]+ HTTP/1\.[01]\r\n")
 # Also the names Java ("j_password") and Rails ("user[password]", usually encoded) give the field.
 HTTP_FORM_PASSWORD = re.compile(
     rb"(?i)(?:^|&)(?:pass|pwd|passwd|(?:j_|user_|login_)?password|user(?:\[|%5b)password(?:\]|%5d))=[^&]")
+# A sign-in sent as JSON, as most web and mobile apps do it.
+HTTP_JSON_PASSWORD = re.compile(rb'(?i)"(?:pass|pwd|passwd|password)"[ \t\r\n]*:[ \t\r\n]*"[^"]')
 SMTP_PORTS = (25, 587, 2525)
 
 
@@ -163,6 +165,10 @@ def note_password(frame, protocol, transport, end, pair, seen) -> None:
           and b"application/x-www-form-urlencoded" in payload.split(b"\r\n\r\n")[0].lower()
           and HTTP_FORM_PASSWORD.search(payload.partition(b"\r\n\r\n")[2])):
         seen["shown"].add((pair, port, "HTTP form password"))
+    elif (payload.startswith((b"POST ", b"PUT ", b"PATCH ")) and HTTP_REQUEST.match(payload)
+          and b"application/json" in payload.split(b"\r\n\r\n")[0].lower()
+          and HTTP_JSON_PASSWORD.search(payload.partition(b"\r\n\r\n")[2])):
+        seen["shown"].add((pair, port, "HTTP JSON password"))
     elif port in SMTP_PORTS and payload[:11].upper() in (b"AUTH PLAIN ", b"AUTH PLAIN\r", b"AUTH LOGIN ", b"AUTH LOGIN\r"):
         seen["shown"].add((pair, port, "SMTP login"))
 
