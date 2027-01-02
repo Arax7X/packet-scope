@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web form passwords are also found in fields such as `pass`, `j_password` and `user[password]`.
 - Redirected output on Windows no longer crashes on names with letters outside its codepage.
 - Cutting the output short, as with `| head`, no longer ends in an error.
 - SNMP 1 and 2c community strings on the wire are reported.

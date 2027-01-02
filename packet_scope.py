@@ -127,7 +127,9 @@ def note_login(frame, protocol, transport, end, source, destination, seen) -> No
 
 HTTP_BASIC = re.compile(rb"(?i)\r\n(?:proxy-)?authorization:[ \t]*basic[ \t]+[a-z0-9+/]")
 HTTP_REQUEST = re.compile(rb"[A-Z]{3,10} [^ \r\n]+ HTTP/1\.[01]\r\n")
-HTTP_FORM_PASSWORD = re.compile(rb"(?i)(?:^|&)(?:password|passwd|pwd)=[^&]")
+# Also the names Java ("j_password") and Rails ("user[password]", usually encoded) give the field.
+HTTP_FORM_PASSWORD = re.compile(
+    rb"(?i)(?:^|&)(?:pass|pwd|passwd|(?:j_|user_|login_)?password|user(?:\[|%5b)password(?:\]|%5d))=[^&]")
 SMTP_PORTS = (25, 587, 2525)
 
 
