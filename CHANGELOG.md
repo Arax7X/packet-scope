@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A PostgreSQL server on port 5432 that asks for the password as readable text is listed.
 - A password in the address of a plain HTTP request, such as `/login?password=...`, is listed.
 - A password sent as JSON over plain HTTP is listed with the unencrypted logins.
 - Names seen in a capture can no longer add pictures, links or HTML to the Markdown report.

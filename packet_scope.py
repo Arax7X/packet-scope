@@ -159,6 +159,11 @@ def note_password(frame, protocol, transport, end, pair, seen) -> None:
     if protocol != 6 or len(frame) < transport + 20:
         return
     payload = frame[transport + (frame[transport + 12] >> 4) * 4:end]
+    # PostgreSQL asks "send me the password itself" with this message, unless TLS hides it.
+    if (int.from_bytes(frame[transport:transport + 2], "big") == 5432
+            and payload.startswith(b"R\x00\x00\x00\x08\x00\x00\x00\x03")):
+        client, _, server = pair.partition(" -> ")
+        seen["shown"].add((f"{server} -> {client}", 5432, "PostgreSQL plain password"))
     port = int.from_bytes(frame[transport + 2:transport + 4], "big")
     # Headers end at the first empty line; a page that quotes one further down does not count.
     if HTTP_REQUEST.match(payload) and HTTP_BASIC.search(payload.split(b"\r\n\r\n")[0]):
