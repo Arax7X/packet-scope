@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A password in the address of a plain HTTP request, such as `/login?password=...`, is listed.
 - A password sent as JSON over plain HTTP is listed with the unencrypted logins.
 - Names seen in a capture can no longer add pictures, links or HTML to the Markdown report.
 - Web form passwords are also found in fields such as `pass`, `j_password` and `user[password]`.
