@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Names seen in a capture can no longer add pictures, links or HTML to the Markdown report.
 - Web form passwords are also found in fields such as `pass`, `j_password` and `user[password]`.
 - SNMP community strings in traps (port 162) are reported.
 - Redirected output on Windows no longer crashes on names with letters outside its codepage.

@@ -482,7 +482,9 @@ def summarize(path: Path, top: int = 25) -> dict:
 
 def markdown(report):
     def cell(value):
-        return "".join(c if c.isprintable() else " " for c in str(value)).replace("|", "\\|")
+        text = "".join(c if c.isprintable() else " " for c in str(value))
+        # Names come from whoever sent the packet, and must not become a picture, link or tag.
+        return re.sub(r"([\\|\[\]<`])", r"\\\1", text)
 
     lines = [f"**{cell(report['file'])}**: {report['packets']} packets, {report['bytes']} bytes, "
              f"{report['duration_seconds']} s"]
